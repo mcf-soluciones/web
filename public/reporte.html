@@ -2492,16 +2492,17 @@
               <label class="text-[11px] uppercase tracking-wide font-semibold text-gray-600">¿Quién lo pagó? <span x-show="gastosModal.mode === 'create'">*</span></label>
               <template x-if="gastosModal.mode === 'create'">
                 <div class="grid grid-cols-2 gap-2 mt-1.5">
-                  <template x-for="p in MCFGasto.PAGADO_POR" :key="p.value">
+                  <template x-for="p in MCFGasto.pagadoPorOptions(gastosModal.socios || [], gastosModal.me)" :key="p.value">
                     <label class="cursor-pointer rounded-md border px-3 py-2 text-sm"
                       :class="gastosModal.pagado_por === p.value ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-300 hover:bg-gray-50'">
                       <input type="radio" name="gastos-modal-pagado-por" :value="p.value" x-model="gastosModal.pagado_por" class="sr-only">
-                      <span class="block font-semibold text-gray-900" x-text="p.value === 'socio' && gastosModal.socio ? p.label + ' (' + gastosModal.socio + ')' : p.label"></span>
+                      <span class="block font-semibold text-gray-900" x-text="p.label"></span>
                       <span class="block text-[11px] text-gray-500" x-text="p.hint"></span>
                     </label>
                   </template>
                 </div>
               </template>
+              <p x-show="gastosModal.mode === 'create' && gastosModal.socios === null" class="text-[11px] text-red-600 mt-1">No se pudo cargar la lista de socios. Recarga la página.</p>
               <template x-if="gastosModal.mode === 'edit'">
                 <p class="text-sm text-gray-800 mt-1">
                   <span class="font-medium" x-text="MCFGasto.pagadoPorLabel(gastosModal.mcf_user)"></span>
@@ -7343,7 +7344,8 @@ function reportApp() {
         open: true, saving: false, error: null,
         mode: 'create', id: null,
         existing_recibo_url: null,
-        socio: this.mcfUserForUploads(),
+        me: this.mcfUserForUploads(),
+        socios: [],
         proveedores: [],
         suggestions: { concepto_proveedor: [] },
         // Loan payment split (optional). When is_loan_payment is true, importe
@@ -7353,6 +7355,7 @@ function reportApp() {
         loan_payment_interest: '',
         loan_payment_principal: '',
       };
+      MCFGasto.loadSocios().then(list => { this.gastosModal.socios = list; });
       this._ensureCatalogLoaded();
       this._ensureLoansLoaded();
     },

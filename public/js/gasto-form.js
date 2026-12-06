@@ -3,10 +3,10 @@
  * Both ask for the same fields, run the same checks and send the same body to /api/gastos/create, so a gasto
  * is filed the same way whichever page it came from. Each page draws its own inputs; everything else is here.
  *
- * pagado_por has no default: whoever enters the gasto says who paid it.
- *   socio   - they paid out of pocket. The gasto goes under their name and counts against their Hub balance.
- *   empresa - the company paid (bank, card). It goes under 'admin', as /reporte always filed it.
- * The server takes the partner's name from the PIN, never from the page.
+ * pagado_por has no default: whoever enters the gasto picks who paid it.
+ *   a partner's name - that partner paid out of pocket, whoever is signed in. The gasto goes under their name and
+ *                      counts against their Hub balance. The list comes from /api/gastos/socios.
+ *   'empresa'        - the company paid (bank, card). It goes under 'admin', as /reporte always filed it.
  */
 (function () {
   const PROPIEDADES = [
@@ -15,10 +15,21 @@
     { value: 'Corporate', label: 'Corporate' },
   ];
 
-  const PAGADO_POR = [
-    { value: 'socio', label: 'De mi bolsillo', hint: 'Lo pagaste tú: se descuenta de tu saldo en Hub.' },
-    { value: 'empresa', label: 'La empresa', hint: 'Banco o tarjeta de MCF: no toca el saldo de nadie.' },
-  ];
+  const EMPRESA = { value: 'empresa', label: 'La empresa', hint: 'Banco o tarjeta de MCF: no toca el saldo de nadie.' };
+
+  const capitalize = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+
+  /** The choices under "¿Quién lo pagó?": every partner, then the company. `me` is marked, never preselected. */
+  function pagadoPorOptions(socios, me) {
+    return [
+      ...socios.map(name => ({
+        value: name,
+        label: capitalize(name) + (name === me ? ' (tú)' : ''),
+        hint: 'De su bolsillo: cuenta en su saldo de Hub.',
+      })),
+      EMPRESA,
+    ];
+  }
 
   const today = () => {
     const d = new Date();
@@ -42,7 +53,7 @@
   function validate(m) {
     if (!m.concepto_mcf || !m.propiedad) return 'Concepto y propiedad son requeridos.';
     if (!parseFloat(m.importe_total)) return 'Importe requerido.';
-    if (!PAGADO_POR.some(p => p.value === m.pagado_por)) return 'Indica quién lo pagó: tú de tu bolsillo, o la empresa.';
+    if (!m.pagado_por) return 'Indica quién lo pagó: un socio de su bolsillo, o la empresa.';
     return null;
   }
 
@@ -102,6 +113,15 @@
     if (/\(004\)|cdmx/.test(s)) return '(004) CDMX';
     if (/corporate/.test(s)) return 'Corporate';
     return raw;
+  }
+
+  /** The partners who can have paid a gasto, or null if the list can't be read. */
+  async function loadSocios() {
+    try {
+      const r = await fetch('/api/gastos/socios');
+      if (!r.ok) return null;
+      return (await r.json()).socios || [];
+    } catch { return null; }
   }
 
   /** catalogo_cuentas: { by_propiedad, all_descs }, empty if it can't be read. */
@@ -192,7 +212,7 @@
   }
 
   window.MCFGasto = {
-    PROPIEDADES, PAGADO_POR,
+    PROPIEDADES, EMPRESA, pagadoPorOptions, loadSocios,
     blank, validate, payload, create, pagadoPorLabel,
     canonical, loadCatalog, conceptosFor, resolveCuenta, loadProveedores, loadSuggestions,
     razonChips, nifChips, onlyNifOf, readFile,

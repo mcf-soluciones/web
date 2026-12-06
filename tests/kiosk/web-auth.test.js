@@ -197,7 +197,7 @@ function allRoutes(folder = API) {
 const OPEN = [
   'auth/cuentas', 'auth/pin',
   'gastos/create', 'movimientos', // signed in, tested below
-  'gastos/catalog', 'gastos/proveedores', 'gastos/resolve-cuenta', 'gastos/suggest', // the gasto form's lookups, signed in: gastos-pagado-por.test.js
+  'gastos/catalog', 'gastos/proveedores', 'gastos/resolve-cuenta', 'gastos/socios', 'gastos/suggest', // the gasto form's lookups, signed in: gastos-pagado-por.test.js
   'tickets/generate', 'visitas',
   'kiosk/config', 'kiosk/heartbeat', 'kiosk/money', 'kiosk/reconcile', 'kiosk/settings', 'kiosk/status', 'kiosk/sync', 'kiosk/watch-tick',
 ];

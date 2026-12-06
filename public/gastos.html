@@ -109,7 +109,8 @@
 
                 <div class="form-group">
                     <label class="form-label">¿Quién lo pagó? *</label>
-                    <div class="toggle-group" data-choice="pagado_por" id="pagado-por"></div>
+                    <div class="toggle-group wrap" data-choice="pagado_por" id="pagado-por"></div>
+                    <p class="form-hint hidden" id="socios-error">No se pudo cargar la lista de socios. Recarga la página.</p>
                 </div>
 
                 <div class="alert alert-danger hidden" id="form-error" role="alert"></div>
@@ -149,7 +150,8 @@
         const G = window.MCFGasto;
         const m = G.blank();
         let catalog = { by_propiedad: {}, all_descs: [] };
-        let socio = null;
+        let me = null;
+        let socios = [];
         let proveedores = [];
         let conceptoSuggestions = [];
 
@@ -173,7 +175,8 @@
             drawChoices();
             drawConceptos();
 
-            window.mcfGate.who.then(me => { socio = me && me.user; drawPagadoPor(); });
+            window.mcfGate.who.then(who => { me = who && who.user; drawPagadoPor(); });
+            G.loadSocios().then(list => { socios = list; drawPagadoPor(); });
             catalog = await G.loadCatalog();
             drawConceptos();
         });
@@ -280,12 +283,14 @@
         }
 
         function drawPagadoPor() {
-            $('pagado-por').innerHTML = G.PAGADO_POR.map(p => `
+            const options = G.pagadoPorOptions(socios || [], me);
+            $('pagado-por').innerHTML = options.map(p => `
                 <label class="toggle-option stacked">
                     <input type="radio" name="pagado_por" value="${esc(p.value)}">
-                    <span>${esc(p.value === 'socio' && socio ? `${p.label} (${socio})` : p.label)}</span>
+                    <span>${esc(p.label)}</span>
                     <small>${esc(p.hint)}</small>
                 </label>`).join('');
+            $('socios-error').classList.toggle('hidden', socios !== null);
             drawChoices();
         }
 
@@ -316,9 +321,9 @@
             $('loading-overlay').classList.add('active');
             try {
                 await G.create(m);
-                $('completion-text').textContent = m.pagado_por === 'socio'
-                    ? 'Registrado como pagado de tu bolsillo: ya cuenta en tu saldo de Hub.'
-                    : 'Registrado como pagado por la empresa.';
+                $('completion-text').textContent = m.pagado_por === G.EMPRESA.value
+                    ? 'Registrado como pagado por la empresa.'
+                    : `Registrado como pagado por ${m.pagado_por}, de su bolsillo: ya cuenta en su saldo de Hub.`;
                 $('form-card').style.display = 'none';
                 $('completion-message').style.display = 'block';
             } catch (err) {

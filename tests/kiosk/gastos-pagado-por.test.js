@@ -26,6 +26,8 @@ before(async () => {
     `CREATE TABLE movements (id INTEGER PRIMARY KEY AUTOINCREMENT, movement TEXT NOT NULL, type TEXT NOT NULL, account TEXT DEFAULT 'cash', euros REAL NOT NULL DEFAULT 0, propiedad TEXT, mcf_user TEXT, date_real TEXT NOT NULL, description TEXT, icon TEXT, created_at TEXT DEFAULT (datetime('now')))`,
     `CREATE TABLE catalogo_cuentas (cuenta_mcf TEXT PRIMARY KEY, categoria_gastos_mcf TEXT, desc TEXT, tooltip TEXT, propiedad TEXT)`,
     `INSERT INTO catalogo_cuentas VALUES ('I1', 'Variables', 'Mantenimiento de Maquinaria y Equipo (I)', 'x', '(001) Usera')`,
+    `CREATE TABLE kiosk_users (mcf_user TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'owner', pin_salt TEXT NOT NULL DEFAULT '', pin_hash TEXT NOT NULL DEFAULT '', pin_iterations INTEGER NOT NULL DEFAULT 1)`,
+    `INSERT INTO kiosk_users (mcf_user, role) VALUES ('lalo', 'owner'), ('oscar', 'owner'), ('contadora', 'accountant')`,
   ]) await db.execute(sql);
 });
 
@@ -66,26 +68,36 @@ function formBody(fields) {
 
 const saved = async id => (await db.execute({ sql: 'SELECT user_name, cuenta, razon_social, importe_iva FROM gastos WHERE id = ?', args: [id] })).rows[0];
 const movements = async () => (await db.execute('SELECT mcf_user, euros, type FROM movements ORDER BY id')).rows.map(r => ({ ...r }));
+const lastDescription = async () => (await db.execute('SELECT description FROM movements ORDER BY id DESC LIMIT 1')).rows[0].description;
 
-test('both forms must say who paid', () => {
+test('both forms must say who paid, and offer every partner plus the company, none picked', () => {
+  const window = {};
+  runInNewContext(readFileSync(join(PUBLIC, 'js/gasto-form.js'), 'utf8'), { window, URLSearchParams });
   assert.match(formBody({ pagado_por: '' }).problem, /quién lo pagó/);
-  assert.equal(formBody({ pagado_por: 'socio' }).problem, null);
+  assert.equal(formBody({ pagado_por: 'oscar' }).problem, null);
+  assert.equal(window.MCFGasto.blank().pagado_por, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(window.MCFGasto.pagadoPorOptions(['lalo', 'oscar'], 'lalo').map(o => [o.value, o.label]))),
+    [['lalo', 'Lalo (tú)'], ['oscar', 'Oscar'], ['empresa', 'La empresa']]);
 });
 
-test('out of pocket: the gasto and its movement go under the partner who signed in, from either form', async () => {
+test('out of pocket: the gasto and its movement go under the partner picked, whoever is signed in, from either form', async () => {
   // The admin form, signed in once, and /reporte, with the second PIN.
   for (const headers of [signedIn('lalo'), signedIn('lalo', { reports: true })]) {
-    const { body } = formBody({ pagado_por: 'socio', razon_social: 'Taller SL', importe_iva: '7.38' });
-    const res = await call('gastos/create', { headers, body: { ...body, mcf_user: 'oscar' } });
+    const { body } = formBody({ pagado_por: 'oscar', razon_social: 'Taller SL', importe_iva: '7.38' });
+    const res = await call('gastos/create', { headers, body: { ...body, mcf_user: 'lalo' } });
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     const row = await saved(res.body.id);
-    assert.equal(row.user_name, 'lalo', 'never the name the page sends');
+    assert.equal(row.user_name, 'oscar', 'the one picked, not the one signed in');
     assert.equal(row.cuenta, 'I1');
     assert.equal(row.razon_social, 'Taller SL');
     assert.equal(Number(row.importe_iva), 7.38);
+    assert.match(await lastDescription(), /Registrado por: lalo/);
   }
+  const mine = await call('gastos/create', { headers: signedIn('lalo'), body: formBody({ pagado_por: 'lalo' }).body });
+  assert.equal((await saved(mine.body.id)).user_name, 'lalo');
   assert.deepEqual(await movements(), [
-    { mcf_user: 'lalo', euros: 42.5, type: 'gasto' },
+    { mcf_user: 'oscar', euros: 42.5, type: 'gasto' },
+    { mcf_user: 'oscar', euros: 42.5, type: 'gasto' },
     { mcf_user: 'lalo', euros: 42.5, type: 'gasto' },
   ]);
 });
@@ -100,10 +112,18 @@ test('paid by the company: filed under admin, and no partner\'s balance moves', 
   assert.ok((await movements()).every(m => m.mcf_user === 'admin'));
 });
 
-test('anything else for pagado_por is refused and saves nothing', async () => {
-  const res = await call('gastos/create', { headers: signedIn('lalo'), body: { ...formBody({}).body, pagado_por: 'oscar' } });
-  assert.equal(res.statusCode, 400);
+test('only a partner or the company: anyone else is refused and saves nothing', async () => {
+  for (const pagado_por of ['pepe', 'contadora', 'socio', '']) {
+    const res = await call('gastos/create', { headers: signedIn('lalo'), body: { ...formBody({}).body, pagado_por } });
+    assert.equal(res.statusCode, 400, pagado_por);
+  }
   assert.equal((await db.execute('SELECT COUNT(*) AS n FROM gastos')).rows[0].n, 0);
+});
+
+test('the partner list is the owners, and needs a sign-in', async () => {
+  assert.equal((await call('gastos/socios', { method: 'GET' })).statusCode, 401);
+  const res = await call('gastos/socios', { method: 'GET', headers: signedIn('oscar') });
+  assert.deepEqual(res.body, { socios: ['lalo', 'oscar'] });
 });
 
 test('a page loaded before the choice existed still files the way it did', async () => {
