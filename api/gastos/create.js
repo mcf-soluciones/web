@@ -9,6 +9,10 @@ import { MEXICO_DRIVE_FOLDER_ID, esMexico } from '../_lib/sucursales.js';
 const DRIVE_FOLDER_ID = '1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a';
 // How /reporte labels its own entries. Anything else is a person, who can only record as themselves.
 const SYSTEM_USERS = ['admin', 'bank-import'];
+// Who paid, as both gasto forms send it (public/js/gasto-form.js):
+//   socio   - the signed-in partner, out of pocket: the gasto is theirs and counts against their Hub balance.
+//   empresa - the company: filed under 'admin', as /reporte always has.
+const PAGADO_POR = ['socio', 'empresa'];
 
 /**
  * POST /api/gastos/create
@@ -30,6 +34,10 @@ export default async function handler(req, res) {
 
   try {
     const body = req.body || {};
+    const pagadoPor = body.pagado_por ?? null;
+    if (pagadoPor !== null && !PAGADO_POR.includes(pagadoPor)) {
+      return res.status(400).json({ error: "pagado_por debe ser 'socio' o 'empresa'" });
+    }
     const { fecha, mm, yyyy } = resolvePeriod(body);
     // Always store propiedad in canonical form ("(001) Usera", etc.) so reports
     // and the gastos table show consistent values regardless of which client
@@ -96,9 +104,7 @@ export default async function handler(req, res) {
       || (String(cuenta || '').toUpperCase().charAt(0) === 'Z');
     const esInversion = isCapexCategory ? 'Si' : normaliseYesNo(body.es_inversion, 'No');
     const isFiscal = body.is_fiscal === true || body.is_fiscal === 'true' || body.is_fiscal === 1 ? 1 : 0;
-    const sentUser = body.mcf_user || body.user_name || body.user || null;
-    // No person sent means no movements row below, so nobody's balance changes.
-    const mcfUser = !sentUser || SYSTEM_USERS.includes(sentUser) ? sentUser : owner;
+    const mcfUser = whoPaid(pagadoPor, body, owner);
 
     const insert = await turso.execute({
       sql: `INSERT INTO gastos (
@@ -172,6 +178,15 @@ export default async function handler(req, res) {
 // -----------------------------------------------------------------------------
 // Helpers
 // -----------------------------------------------------------------------------
+
+// The name the gasto and its movements row go under. A partner can only say they paid it themselves.
+function whoPaid(pagadoPor, body, owner) {
+  if (pagadoPor === 'socio') return owner;
+  if (pagadoPor === 'empresa') return 'admin';
+  // A page loaded before pagado_por existed. No person sent means no movements row, so nobody's balance changes.
+  const sentUser = body.mcf_user || body.user_name || body.user || null;
+  return !sentUser || SYSTEM_USERS.includes(sentUser) ? sentUser : owner;
+}
 
 async function uploadFacturaToDrive(file, yyyy, mm, folder) {
   const drive = getDriveService();

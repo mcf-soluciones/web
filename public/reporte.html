@@ -44,6 +44,7 @@
     };
   </script>
   <script src="/js/mcf-gate.js" data-level="reports"></script>
+  <script src="/js/gasto-form.js"></script>
 </head>
 <body class="font-sans min-h-screen">
 
@@ -2301,9 +2302,7 @@
                 <select x-model="gastosModal.propiedad"
                   @change="gastosModal.concepto_mcf = ''; gastosModalResolve()"
                   class="modal-input">
-                  <option value="usera">Usera</option>
-                  <option value="hortaleza">Hortaleza</option>
-                  <option value="Corporate">Corporate</option>
+                  <template x-for="p in MCFGasto.PROPIEDADES" :key="p.value"><option :value="p.value" x-text="p.label" :selected="p.value === gastosModal.propiedad"></option></template>
                 </select>
               </div>
               <div>
@@ -2485,6 +2484,30 @@
               <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700">
                 <input type="checkbox" x-model="gastosModal.es_inversion" class="w-4 h-4 accent-brand-500"> Es inversión
               </label>
+            </div>
+
+            <!-- Who paid: same choice as /gastos (public/js/gasto-form.js). No default. -->
+            <div class="rounded-lg border bg-white p-3"
+              :class="gastosModal.mode === 'create' && !gastosModal.pagado_por ? 'border-amber-300' : 'border-gray-200'">
+              <label class="text-[11px] uppercase tracking-wide font-semibold text-gray-600">¿Quién lo pagó? <span x-show="gastosModal.mode === 'create'">*</span></label>
+              <template x-if="gastosModal.mode === 'create'">
+                <div class="grid grid-cols-2 gap-2 mt-1.5">
+                  <template x-for="p in MCFGasto.PAGADO_POR" :key="p.value">
+                    <label class="cursor-pointer rounded-md border px-3 py-2 text-sm"
+                      :class="gastosModal.pagado_por === p.value ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-300 hover:bg-gray-50'">
+                      <input type="radio" name="gastos-modal-pagado-por" :value="p.value" x-model="gastosModal.pagado_por" class="sr-only">
+                      <span class="block font-semibold text-gray-900" x-text="p.value === 'socio' && gastosModal.socio ? p.label + ' (' + gastosModal.socio + ')' : p.label"></span>
+                      <span class="block text-[11px] text-gray-500" x-text="p.hint"></span>
+                    </label>
+                  </template>
+                </div>
+              </template>
+              <template x-if="gastosModal.mode === 'edit'">
+                <p class="text-sm text-gray-800 mt-1">
+                  <span class="font-medium" x-text="MCFGasto.pagadoPorLabel(gastosModal.mcf_user)"></span>
+                  <span class="block text-[11px] text-gray-500">No se cambia aquí: cambiarlo movería un saldo en Hub. Bórralo y regístralo otra vez.</span>
+                </p>
+              </template>
             </div>
 
             <template x-if="gastosModal.error">
@@ -4318,7 +4341,7 @@
                     <span x-show="r.is_fiscal" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-green-100 text-green-700">Sí</span>
                     <span x-show="!r.is_fiscal" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">No</span>
                   </td>
-                  <td class="capitalize" x-text="r.mcf_user || '—'"></td>
+                  <td x-text="MCFGasto.pagadoPorLabel(r.mcf_user)"></td>
                   <td x-text="r.propiedad || '—'"></td>
                   <td>
                     <template x-if="r.recibo_url">
@@ -6867,16 +6890,7 @@ function reportApp() {
     // Propiedad-filtered list of concepts for the detailed-entry modal.
     // Normalizes 'usera' / 'hortaleza' to their canonical form.
     conceptosForPropiedad() {
-      const raw = (this.gastosModal.propiedad || '').trim();
-      const s = raw.toLowerCase();
-      let key = raw;
-      if (/\(001\)|^usera$/.test(s)) key = '(001) Usera';
-      else if (/\(002\)|^hortaleza$/.test(s)) key = '(002) Hortaleza';
-      else if (/\(003\)|monterrey/.test(s)) key = '(003) Monterrey';
-      else if (/\(004\)|cdmx/.test(s)) key = '(004) CDMX';
-      else if (/corporate/.test(s)) key = 'Corporate';
-      const list = this.gastosCatalog.by_propiedad[key] || [];
-      return list.map(e => e.desc);
+      return MCFGasto.conceptosFor(this.gastosCatalog, this.gastosModal.propiedad);
     },
 
     gastosIsSelected(id) { return !!this.gastosSelected[id]; },
@@ -7323,16 +7337,13 @@ function reportApp() {
 
     // -- Detailed entry modal -------------------------------------------------
     openGastosModal() {
-      const now = new Date();
+      // The fields and their defaults are the same as /gastos: public/js/gasto-form.js.
       this.gastosModal = {
+        ...MCFGasto.blank(),
         open: true, saving: false, error: null,
         mode: 'create', id: null,
-        propiedad: 'usera', concepto_mcf: '', cuenta: null, categoria: null,
-        tooltip: null, no_match: false,
-        razon_social: '', nif_proveedor: '', concepto_proveedor: '',
-        num_factura: '', importe_total: '', importe_iva: '', importe_irpf: '',
-        fecha: now.toISOString().slice(0, 10), is_fiscal: true, es_inversion: false,
-        currency: 'EUR', file: null, file_name: '', existing_recibo_url: null,
+        existing_recibo_url: null,
+        socio: this.mcfUserForUploads(),
         proveedores: [],
         suggestions: { concepto_proveedor: [] },
         // Loan payment split (optional). When is_loan_payment is true, importe
@@ -7396,6 +7407,7 @@ function reportApp() {
         is_fiscal: !!row.is_fiscal,
         es_inversion: String(row.es_inversion) === 'Si',
         currency: row.currency || 'EUR',
+        mcf_user: row.mcf_user || null,
         file: null, file_name: '',
         existing_recibo_url: row.recibo_url || null,
         proveedores: [],
@@ -7423,11 +7435,8 @@ function reportApp() {
       m.suggestions = { concepto_proveedor: [] };
       if (!m.concepto_mcf || !m.propiedad) return;
       try {
-        const qs = new URLSearchParams({ concepto_mcf: m.concepto_mcf, propiedad: m.propiedad });
-        const r = await fetch(`/api/gastos/resolve-cuenta?${qs}`);
-        if (r.status === 404) { m.no_match = true; return; }
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const data = await r.json();
+        const data = await MCFGasto.resolveCuenta(m.concepto_mcf, m.propiedad);
+        if (!data) { m.no_match = true; return; }
         m.cuenta = data.cuenta;
         m.categoria = data.categoria_gastos_mcf;
         m.tooltip = data.tooltip;
@@ -7436,8 +7445,8 @@ function reportApp() {
         if (String(m.cuenta || '').toUpperCase().charAt(0) === 'Z') m.es_inversion = true;
         // Parallel: provider pairs + concepto_proveedor suggestions
         const [pairs, cp] = await Promise.all([
-          this._loadProveedores(m.cuenta),
-          this._loadSuggestions(m.cuenta, 'concepto_proveedor'),
+          MCFGasto.loadProveedores(m.cuenta),
+          MCFGasto.loadSuggestions(m.cuenta, 'concepto_proveedor'),
         ]);
         m.proveedores = pairs;
         m.suggestions = { concepto_proveedor: cp };
@@ -7445,64 +7454,13 @@ function reportApp() {
         console.error('resolve-cuenta failed', e);
       }
     },
-    async _loadProveedores(cuenta) {
-      try {
-        const qs = new URLSearchParams({ cuenta });
-        const r = await fetch(`/api/gastos/proveedores?${qs}`);
-        if (!r.ok) return [];
-        const data = await r.json();
-        return data.pairs || [];
-      } catch { return []; }
-    },
-    async _loadSuggestions(cuenta, field) {
-      try {
-        const qs = new URLSearchParams({ cuenta, field, limit: '5' });
-        const r = await fetch(`/api/gastos/suggest?${qs}`);
-        if (!r.ok) return [];
-        const data = await r.json();
-        return data.suggestions || [];
-      } catch { return []; }
-    },
-    // === Derived chip lists ===================================================
-    // Razón social chips: unique razon_social values from proveedores, ordered
-    // by most-recent-use. Each chip shows "<razon> (<NIF>)" when an NIF exists.
-    razonChips() {
-      const m = this.gastosModal;
-      const seen = new Set();
-      const out = [];
-      for (const p of m.proveedores) {
-        if (!p.razon_social) continue;
-        if (seen.has(p.razon_social)) continue;
-        seen.add(p.razon_social);
-        out.push({ razon_social: p.razon_social, nif_proveedor: p.nif_proveedor });
-        if (out.length >= 6) break;
-      }
-      return out;
-    },
-    // NIF chips: if razon_social is selected, only NIFs paired with it.
-    // Otherwise the most recent distinct NIFs across the cuenta.
-    nifChips() {
-      const m = this.gastosModal;
-      const selectedRazon = (m.razon_social || '').trim();
-      const seen = new Set();
-      const out = [];
-      for (const p of m.proveedores) {
-        if (!p.nif_proveedor) continue;
-        if (selectedRazon && p.razon_social !== selectedRazon) continue;
-        if (seen.has(p.nif_proveedor)) continue;
-        seen.add(p.nif_proveedor);
-        out.push({ nif_proveedor: p.nif_proveedor, razon_social: p.razon_social });
-        if (out.length >= 6) break;
-      }
-      return out;
-    },
+    // Chip lists, the same as /gastos.
+    razonChips() { return MCFGasto.razonChips(this.gastosModal.proveedores); },
+    nifChips() { return MCFGasto.nifChips(this.gastosModal.proveedores, this.gastosModal.razon_social); },
     pickRazonChip(chip) {
       this.gastosModal.razon_social = chip.razon_social;
-      // If there's exactly one NIF paired with this razon, autofill it too.
-      const paired = this.gastosModal.proveedores
-        .filter(p => p.razon_social === chip.razon_social && p.nif_proveedor);
-      const distinct = new Set(paired.map(p => p.nif_proveedor));
-      if (distinct.size === 1) this.gastosModal.nif_proveedor = [...distinct][0];
+      const nif = MCFGasto.onlyNifOf(this.gastosModal.proveedores, chip.razon_social);
+      if (nif) this.gastosModal.nif_proveedor = nif;
     },
     pickNifChip(chip) {
       this.gastosModal.nif_proveedor = chip.nif_proveedor;
@@ -7515,8 +7473,10 @@ function reportApp() {
 
     async gastosModalSave() {
       const m = this.gastosModal;
-      if (!m.concepto_mcf || !m.propiedad) { m.error = 'Concepto y propiedad son requeridos.'; return; }
-      if (!m.importe_total) { m.error = 'Importe requerido.'; return; }
+      const problem = m.mode === 'edit'
+        ? (!m.concepto_mcf || !m.propiedad ? 'Concepto y propiedad son requeridos.' : (!m.importe_total ? 'Importe requerido.' : null))
+        : MCFGasto.validate(m);
+      if (problem) { m.error = problem; return; }
       m.saving = true; m.error = null;
       try {
         if (m.mode === 'edit') {
@@ -7539,36 +7499,8 @@ function reportApp() {
     },
 
     async _gastosModalSaveCreate() {
-      const m = this.gastosModal;
-      const loanFields = this._loanPayloadFields(m);
-      const payload = {
-        mcf_user: new URLSearchParams(location.search).get('user') || 'admin',
-        propiedad: m.propiedad,
-        concepto_mcf: m.concepto_mcf,
-        cuenta: m.cuenta,
-        concepto_proveedor: m.concepto_proveedor || null,
-        razon_social: m.razon_social || null,
-        nif_proveedor: m.nif_proveedor || null,
-        num_factura: m.num_factura || null,
-        importe_total: parseFloat(m.importe_total) || 0,
-        importe_iva: parseFloat(m.importe_iva) || 0,
-        importe_irpf: parseFloat(m.importe_irpf) || 0,
-        currency: m.currency || 'EUR',
-        is_fiscal: !!m.is_fiscal,
-        es_inversion: m.es_inversion ? 'Si' : 'No',
-        fecha: m.fecha,
-        file: m.file ? { name: m.file_name, type: m.file.type, content: m.file.content } : null,
-        ...loanFields,
-      };
-      const r = await fetch('/api/gastos/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        throw new Error(err.error || 'HTTP ' + r.status);
-      }
+      // Same body as /gastos sends, plus the loan split only this form offers.
+      await MCFGasto.create(this.gastosModal, this._loanPayloadFields(this.gastosModal));
     },
 
     // Extract loan-payment fields from the modal in the shape both endpoints expect.
@@ -7653,8 +7585,7 @@ function reportApp() {
     async gastosModalPickFile(ev) {
       const f = ev.target.files?.[0];
       if (!f) { this.gastosModal.file = null; this.gastosModal.file_name = ''; return; }
-      const content = await fileToBase64(f);
-      this.gastosModal.file = { type: f.type, content };
+      this.gastosModal.file = await MCFGasto.readFile(f);
       this.gastosModal.file_name = f.name;
     },
 
