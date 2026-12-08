@@ -51,7 +51,7 @@ mcf-web/
   public/                  # Static files served by Vercel
     index.html             # Landing page
     admin.html             # Sign-in (Admin with PIN, Joanna, Kenia) and Inicio
-    gastos.html            # Expense form -> /api/movimientos + /api/gastos-sheets
+    gastos.html            # Expense form (same fields as /reporte's Nuevo detallado) -> /api/gastos/create
     deposito.html          # Deposit form -> /api/movimientos
     retiro.html            # Cash withdrawal (denominations) -> /api/movimientos
     fondo-caja.html        # Cash fund count (denominations) -> /api/movimientos
@@ -176,6 +176,10 @@ Routes by `body.type`:
 All gastos writes flow through Turso; the Google Sheet is a frozen archive.
 
 - **`POST /api/gastos/create`** — single write path for a new gasto. Accepts all columns + optional base64 `file` (factura PDF → Drive folder `1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a`). Inserts into `gastos` AND a matching row into `movements` (so Hub user balances stay correct). Derives `categoria_gastos_mcf` from `catalogo_cuentas` via `cuenta`.
+  - **Who paid** (`pagado_por`, required by both forms, no default): a partner's name files the gasto under that partner and its `movements` row counts against their Hub balance. Any partner, not only the one signed in, because one may enter a gasto another paid; the name must be an `owner` in `kiosk_users`, and the movement's description notes `Registrado por: <signed-in owner>`. `empresa` files it under `admin`, as /reporte always did. Anything else is a 400. A body without `pagado_por` (a page loaded before it existed) keeps the old rule: a person sent means that owner, `admin` stays `admin`.
+- **One form, two pages**: `/gastos` (Admin → Pago de un Gasto) and `/reporte` → Gastos → Nuevo detallado ask for the same fields and send the same body, both built by `public/js/gasto-form.js` (defaults, checks, payload, lookups, suggestion chips). A new gasto field goes there and in both pages' inputs. Only /reporte adds the loan-payment split and edit mode; in edit mode who paid is shown, not changed, because changing it would move a Hub balance.
+- **`GET /api/gastos/socios`** — the partners the forms list under "¿Quién lo pagó?": owners in `kiosk_users`, so a new partner appears once they have a PIN.
+- **Lookups** (`catalog`, `resolve-cuenta`, `proveedores`, `socios`, `suggest`) open with one sign-in (`requireOwner`; `catalog` also lets the accountant in), because `/gastos` asks for the PIN only once.
 - **`GET /api/gastos/list?yyyy=&mm=`** — full-row list with `catalogo_cuentas` join for the month table.
 - **`PATCH /api/gastos/update`** — inline single-row edits; server-side column whitelist in `api/_lib/gastos-editable.js`. Auto-re-derives `mm`/`yyyy` on `fecha` change and `categoria_gastos_mcf` on `cuenta` change.
 - **`PATCH /api/gastos/bulk`** — apply same column change to N rows. Only categorical fields are bulk-editable; numeric importes are per-row only.

@@ -9,6 +9,10 @@ import { MEXICO_DRIVE_FOLDER_ID, esMexico } from '../_lib/sucursales.js';
 const DRIVE_FOLDER_ID = '1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a';
 // How /reporte labels its own entries. Anything else is a person, who can only record as themselves.
 const SYSTEM_USERS = ['admin', 'bank-import'];
+// Who paid, as both gasto forms send it (public/js/gasto-form.js): 'empresa' (the company, filed under 'admin',
+// as /reporte always has) or a partner's name, out of their pocket, which counts against their Hub balance.
+// Any partner, not only the one signed in: one can enter a gasto another paid. The name must be an owner.
+const EMPRESA = 'empresa';
 
 /**
  * POST /api/gastos/create
@@ -30,6 +34,10 @@ export default async function handler(req, res) {
 
   try {
     const body = req.body || {};
+    const pagadoPor = body.pagado_por == null ? null : String(body.pagado_por).trim();
+    if (pagadoPor !== null && pagadoPor !== EMPRESA && !(await isPartner(pagadoPor))) {
+      return res.status(400).json({ error: "pagado_por debe ser 'empresa' o el nombre de un socio" });
+    }
     const { fecha, mm, yyyy } = resolvePeriod(body);
     // Always store propiedad in canonical form ("(001) Usera", etc.) so reports
     // and the gastos table show consistent values regardless of which client
@@ -96,9 +104,7 @@ export default async function handler(req, res) {
       || (String(cuenta || '').toUpperCase().charAt(0) === 'Z');
     const esInversion = isCapexCategory ? 'Si' : normaliseYesNo(body.es_inversion, 'No');
     const isFiscal = body.is_fiscal === true || body.is_fiscal === 'true' || body.is_fiscal === 1 ? 1 : 0;
-    const sentUser = body.mcf_user || body.user_name || body.user || null;
-    // No person sent means no movements row below, so nobody's balance changes.
-    const mcfUser = !sentUser || SYSTEM_USERS.includes(sentUser) ? sentUser : owner;
+    const mcfUser = whoPaid(pagadoPor, body, owner);
 
     const insert = await turso.execute({
       sql: `INSERT INTO gastos (
@@ -147,7 +153,7 @@ export default async function handler(req, res) {
     let movementId = null;
     if (mcfUser && !esMexico(propiedad)) {
       const movTitle = title;
-      const movDescription = `Concepto: ${body.concepto_proveedor || conceptoMcf || '-'}\nImporte: ${importeTotal} ${body.currency || 'EUR'}\nFiscal: ${isFiscal ? 'Si' : 'No'}\nInversion: ${esInversion}`;
+      const movDescription = `Concepto: ${body.concepto_proveedor || conceptoMcf || '-'}\nImporte: ${importeTotal} ${body.currency || 'EUR'}\nFiscal: ${isFiscal ? 'Si' : 'No'}\nInversion: ${esInversion}\nRegistrado por: ${owner}`;
       const mov = await turso.execute({
         sql: `INSERT INTO movements (movement, type, account, euros, propiedad, mcf_user, date_real, description, icon)
               VALUES (?, 'gasto', 'cash', ?, ?, ?, ?, ?, '💸')`,
@@ -173,6 +179,15 @@ export default async function handler(req, res) {
 // Helpers
 // -----------------------------------------------------------------------------
 
+// The name the gasto and its movements row go under. pagado_por has been checked already.
+function whoPaid(pagadoPor, body, owner) {
+  if (pagadoPor === EMPRESA) return 'admin';
+  if (pagadoPor) return pagadoPor;
+  // A page loaded before pagado_por existed. No person sent means no movements row, so nobody's balance changes.
+  const sentUser = body.mcf_user || body.user_name || body.user || null;
+  return !sentUser || SYSTEM_USERS.includes(sentUser) ? sentUser : owner;
+}
+
 async function uploadFacturaToDrive(file, yyyy, mm, folder) {
   const drive = getDriveService();
   const monthFolderId = await getOrCreateMonthFolder(drive, folder, yyyy, mm);
@@ -183,6 +198,11 @@ async function uploadFacturaToDrive(file, yyyy, mm, folder) {
     fields: 'id,webViewLink',
   });
   return `https://drive.google.com/file/d/${created.data.id}/view`;
+}
+
+async function isPartner(name) {
+  const r = await turso.execute({ sql: `SELECT 1 FROM kiosk_users WHERE role = 'owner' AND mcf_user = ? LIMIT 1`, args: [name] });
+  return r.rows.length > 0;
 }
 
 async function resolveCategoria(cuenta) {

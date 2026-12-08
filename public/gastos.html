@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
     <title>Registrar Gasto</title>
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/mcf.css">
     <script src="/js/mcf-gate.js" data-level="session"></script>
+    <script src="/js/gasto-form.js"></script>
 </head>
 <body data-shell="app">
     <script src="/js/mcf-shell.js"></script>
@@ -21,106 +21,99 @@
 
         <div class="header">
             <h1>Registrar Gasto</h1>
-            <p>Registro de gastos y pagos</p>
+            <p>El mismo formulario que Reportes → Gastos → Nuevo detallado</p>
         </div>
 
-        <!-- Form -->
+        <!-- The fields, checks and what gets saved are shared with /reporte: public/js/gasto-form.js -->
         <div id="form-card" class="card fade-in">
-            <form id="gastos-form">
-                <!-- Location -->
+            <form id="gastos-form" novalidate>
                 <div class="form-group">
-                    <label class="form-label">Propiedad / Centro de costo</label>
-                    <select class="form-select" id="location-select" required>
-                        <option value="" disabled selected>Selecciona una opcion</option>
-                        <option value="(001) Usera">(001) Usera</option>
-                        <option value="(002) Hortaleza">(002) Hortaleza</option>
-                        <option value="Corporate">Corporate</option>
-                    </select>
+                    <label class="form-label" for="propiedad">Propiedad</label>
+                    <select class="form-select" id="propiedad" data-field="propiedad"></select>
                 </div>
-
-                <!-- Amount and Currency -->
                 <div class="form-group">
-                    <label class="form-label">Importe</label>
-                    <div class="amount-row">
-                        <input type="number" step="0.01" min="0" class="form-input" id="amount-input" placeholder="0.00" required>
-                        <select class="form-select" id="currency-select" required>
-                            <option value="EUR" selected>EUR</option>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Concept Dropdown -->
-                <div class="form-group">
-                    <label class="form-label">Concepto MCF</label>
-                    <select class="form-select" id="concept-select" required>
-                        <option value="" disabled selected>Selecciona un concepto</option>
-                        <!-- TODO: Replace with actual concepts -->
-                        <option value="Alquiler (C)">Alquiler</option>
-                        <option value="Financiamiento (D)">Financiamiento</option>
-                        <option value="Agua, Luz (E)">Agua, Luz</option>
-                        <option value="Gas (E)">Gas</option>
-                        <option value="Detergentes (E)">Detergentes</option>
-                        <option value="Articulos para Vending o Auxiliares (F)">Articulos para Vending o Auxiliares</option>
-                        <option value="Comissiones Bancarias (F)">Comissiones Bancarias & TPV</option>
-                        <option value="Internet (G)">Internet</option>
-                        <option value="Seguro (G)">Seguro</option>
-                        <option value="Limpieza (G)">Limpieza</option>
-                        <option value="Alarma (G)">Alarma</option>
-                        <option value="Adquisición y Marketing (H)">Adquisición y Marketing</option>
-                        <option value="Atención y Retornos (H)">Atención y Retornos</option>
-                        <option value="Mantenimiento de Maquinaria y Equipo (I)">Mantenimiento de Maquinaria y Equipo</option>
-                        <option value="Tech (J)">Tech</option>
-                        <option value="Gestor (J)">Gestor</option>
-                        <option value="Financing MCF (J)">Financing MCF</option>
-                        <option value="Impuestos Autonomo (N)">Impuestos Autonomo</option>
-                        <option value="Impuestos Sociedad (N)">Impuestos Sociedad</option>
-                        <option value="Impuestos Seg. Social (N)">Impuestos Seg. Social</option>
-                        <option value="IVA Neto (N)">IVA Neto</option>
-                        <option value="Impuestos Ret IRPF Alquiler (N)">Impuestos Ret IRPF Alquiler</option>
-                    </select>
-                </div>
-
-                <!-- Concept Free Text -->
-                <div class="form-group">
-                    <label class="form-label">Descripcion del gasto</label>
-                    <textarea class="form-textarea" id="concept-text" placeholder="Describe el gasto..." required></textarea>
-                    <p class="form-hint">Ejemplo: Pago mensual de electricidad, Reparacion de lavadora #3, etc.</p>
+                    <label class="form-label" for="concepto_mcf">Concepto</label>
+                    <select class="form-select" id="concepto_mcf" data-field="concepto_mcf"></select>
+                    <p class="form-hint" id="cuenta-hint">Elige concepto para derivar la cuenta.</p>
                 </div>
 
                 <div class="divider"></div>
 
-                <!-- Is Fiscal -->
+                <div class="form-group">
+                    <label class="form-label" for="razon_social">Razón social</label>
+                    <input class="form-input" id="razon_social" data-field="razon_social" placeholder="Nombre del proveedor" autocomplete="off">
+                    <div class="chips" id="razon-chips"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="nif_proveedor">NIF</label>
+                    <input class="form-input" id="nif_proveedor" data-field="nif_proveedor" placeholder="B12345678" autocomplete="off">
+                    <div class="chips" id="nif-chips"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="concepto_proveedor">Concepto proveedor (descripción libre)</label>
+                    <input class="form-input" id="concepto_proveedor" data-field="concepto_proveedor" placeholder="Ej: Reparación lavadora #3" autocomplete="off">
+                    <div class="chips" id="concepto-chips"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="importe_total">Importe (€)</label>
+                    <input type="number" step="0.01" inputmode="decimal" class="form-input" id="importe_total" data-field="importe_total" placeholder="0.00">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="importe_iva">IVA</label>
+                        <input type="number" step="0.01" inputmode="decimal" class="form-input" id="importe_iva" data-field="importe_iva" placeholder="0.00">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="importe_irpf">IRPF</label>
+                        <input type="number" step="0.01" inputmode="decimal" class="form-input" id="importe_irpf" data-field="importe_irpf" placeholder="0.00">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="fecha">Fecha</label>
+                        <input type="date" class="form-input" id="fecha" data-field="fecha">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="num_factura">Nº factura</label>
+                        <input class="form-input" id="num_factura" data-field="num_factura" placeholder="F-2026-03" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="factura">Factura (PDF o imagen)</label>
+                    <input type="file" class="form-input" id="factura" accept=".pdf,image/*">
+                </div>
+
+                <div class="divider"></div>
+
                 <div class="form-group">
                     <label class="form-label">¿Es fiscal? (tiene factura)</label>
-                    <div class="toggle-group">
-                        <label class="toggle-option" id="fiscal-si">
-                            <input type="radio" name="is_fiscal" value="true">
-                            Si
-                        </label>
-                        <label class="toggle-option active" id="fiscal-no">
-                            <input type="radio" name="is_fiscal" value="false" checked>
-                            No
-                        </label>
+                    <div class="toggle-group" data-choice="is_fiscal">
+                        <label class="toggle-option"><input type="radio" name="is_fiscal" value="true">Sí</label>
+                        <label class="toggle-option"><input type="radio" name="is_fiscal" value="false">No</label>
                     </div>
                 </div>
 
-                <!-- Is Investment -->
                 <div class="form-group">
-                    <label class="form-label">¿Es inversion?</label>
-                    <div class="toggle-group">
-                        <label class="toggle-option" id="investment-si">
-                            <input type="radio" name="is_investment" value="true">
-                            Si
-                        </label>
-                        <label class="toggle-option active" id="investment-no">
-                            <input type="radio" name="is_investment" value="false" checked>
-                            No
-                        </label>
+                    <label class="form-label">¿Es inversión?</label>
+                    <div class="toggle-group" data-choice="es_inversion">
+                        <label class="toggle-option"><input type="radio" name="es_inversion" value="true">Sí</label>
+                        <label class="toggle-option"><input type="radio" name="es_inversion" value="false">No</label>
                     </div>
-                    <p class="form-hint">Marcar si es una compra de activo (traspaso, etc.)</p>
+                    <p class="form-hint">Compra de un activo (traspaso, maquinaria…).</p>
                 </div>
 
-                <div class="divider"></div>
+                <div class="form-group">
+                    <label class="form-label">¿Quién lo pagó? *</label>
+                    <div class="toggle-group wrap" data-choice="pagado_por" id="pagado-por"></div>
+                    <p class="form-hint hidden" id="socios-error">No se pudo cargar la lista de socios. Recarga la página.</p>
+                </div>
+
+                <div class="alert alert-danger hidden" id="form-error" role="alert"></div>
 
                 <button type="submit" class="btn btn-orange">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
@@ -135,7 +128,8 @@
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             </div>
             <h3 class="card-title">Gasto registrado</h3>
-            <p class="completion-text">El gasto ha sido registrado correctamente.</p>
+            <p class="completion-text" id="completion-text">El gasto ha sido registrado correctamente.</p>
+            <a href="" class="btn btn-outline mb-2" id="another">Registrar otro</a>
             <a href="/admin.html" class="btn btn-primary">Volver al panel</a>
         </div>
 
@@ -153,119 +147,191 @@
     </div>
 
     <script>
-        // State
-        let gastoData = {
-            user: null
-        };
+        const G = window.MCFGasto;
+        const m = G.blank();
+        let catalog = { by_propiedad: {}, all_descs: [] };
+        let me = null;
+        let socios = [];
+        let proveedores = [];
+        let conceptoSuggestions = [];
 
-        document.addEventListener('DOMContentLoaded', () => {
-            // Read URL parameters
-            const urlParams = new URLSearchParams(window.location.search);
-            const urlUser = urlParams.get('user');
+        const $ = id => document.getElementById(id);
+        const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-            if (urlUser) {
-                gastoData.user = urlUser;
-            }
+        document.addEventListener('DOMContentLoaded', async () => {
+            $('propiedad').innerHTML = G.PROPIEDADES.map(p => `<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('');
+            $('propiedad').value = m.propiedad;
+            $('fecha').value = m.fecha;
 
-            // Setup toggle buttons
-            setupToggles();
+            document.querySelectorAll('[data-field]').forEach(el => {
+                el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => onField(el.dataset.field, el.value));
+            });
+            $('factura').addEventListener('change', onFile);
+            document.querySelectorAll('[data-choice]').forEach(group => group.addEventListener('change', e => onChoice(group.dataset.choice, e.target.value)));
+            $('gastos-form').addEventListener('submit', onSubmit);
+            $('another').addEventListener('click', e => { e.preventDefault(); location.reload(); });
 
-            // Setup form submission
-            document.getElementById('gastos-form').addEventListener('submit', handleSubmit);
+            drawPagadoPor();
+            drawChoices();
+            drawConceptos();
+
+            window.mcfGate.who.then(who => { me = who && who.user; drawPagadoPor(); });
+            G.loadSocios().then(list => { socios = list; drawPagadoPor(); });
+            catalog = await G.loadCatalog();
+            drawConceptos();
         });
 
-        function setupToggles() {
-            // Fiscal toggles
-            const fiscalSi = document.getElementById('fiscal-si');
-            const fiscalNo = document.getElementById('fiscal-no');
+        function onField(field, value) {
+            m[field] = value;
+            if (field === 'propiedad') {
+                m.concepto_mcf = '';
+                drawConceptos();
+                resolve();
+            } else if (field === 'concepto_mcf') {
+                resolve();
+            } else if (field === 'razon_social' || field === 'nif_proveedor' || field === 'concepto_proveedor') {
+                drawChips();
+            }
+        }
 
-            fiscalSi.addEventListener('click', () => {
-                fiscalSi.classList.add('active');
-                fiscalNo.classList.remove('active');
-                fiscalSi.querySelector('input').checked = true;
-            });
+        function onChoice(field, value) {
+            m[field] = field === 'pagado_por' ? value : value === 'true';
+            if (field === 'pagado_por') $('pagado-por').classList.remove('missing');
+            drawChoices();
+        }
 
-            fiscalNo.addEventListener('click', () => {
-                fiscalNo.classList.add('active');
-                fiscalSi.classList.remove('active');
-                fiscalNo.querySelector('input').checked = true;
-            });
+        async function onFile(e) {
+            const f = e.target.files && e.target.files[0];
+            m.file = f ? await G.readFile(f) : null;
+            m.file_name = f ? f.name : '';
+        }
 
-            // Investment toggles
-            const investmentSi = document.getElementById('investment-si');
-            const investmentNo = document.getElementById('investment-no');
+        async function resolve() {
+            m.cuenta = null; m.categoria = null; m.no_match = false;
+            proveedores = []; conceptoSuggestions = [];
+            drawCuenta(); drawChips();
+            if (!m.concepto_mcf || !m.propiedad) return;
+            const asked = m.concepto_mcf + '|' + m.propiedad;
+            try {
+                const data = await G.resolveCuenta(m.concepto_mcf, m.propiedad);
+                if (asked !== m.concepto_mcf + '|' + m.propiedad) return; // changed meanwhile
+                if (!data) { m.no_match = true; drawCuenta(); return; }
+                m.cuenta = data.cuenta;
+                m.categoria = data.categoria_gastos_mcf;
+                // Z (Adquisición o Inversiones) is always capex.
+                if (String(m.cuenta || '').toUpperCase().charAt(0) === 'Z') { m.es_inversion = true; drawChoices(); }
+                drawCuenta();
+                const [pairs, cp] = await Promise.all([G.loadProveedores(m.cuenta), G.loadSuggestions(m.cuenta, 'concepto_proveedor')]);
+                if (asked !== m.concepto_mcf + '|' + m.propiedad) return;
+                proveedores = pairs;
+                conceptoSuggestions = cp;
+                drawChips();
+            } catch (err) {
+                console.error('resolve-cuenta failed', err);
+            }
+        }
 
-            investmentSi.addEventListener('click', () => {
-                investmentSi.classList.add('active');
-                investmentNo.classList.remove('active');
-                investmentSi.querySelector('input').checked = true;
-            });
+        // ---- Drawing ---------------------------------------------------------
 
-            investmentNo.addEventListener('click', () => {
-                investmentNo.classList.add('active');
-                investmentSi.classList.remove('active');
-                investmentNo.querySelector('input').checked = true;
+        function drawConceptos() {
+            const list = G.conceptosFor(catalog, m.propiedad);
+            const sel = $('concepto_mcf');
+            sel.innerHTML = `<option value="">${list.length ? 'Elige…' : 'Sin opciones para esta propiedad'}</option>`
+                + list.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+            sel.value = m.concepto_mcf;
+            sel.disabled = list.length === 0;
+        }
+
+        function drawCuenta() {
+            const hint = $('cuenta-hint');
+            if (m.cuenta) hint.textContent = `Cuenta derivada: ${m.cuenta} · ${m.categoria || ''}`;
+            else if (m.no_match) hint.textContent = 'Sin cuenta asignada para este concepto × propiedad.';
+            else hint.textContent = 'Elige concepto para derivar la cuenta.';
+        }
+
+        function chip(text, small, active, onPick) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chip' + (active ? ' active' : '');
+            b.innerHTML = esc(text) + (small ? `<small>${esc(small)}</small>` : '');
+            b.addEventListener('click', onPick);
+            return b;
+        }
+
+        function setField(field, value) {
+            m[field] = value;
+            $(field).value = value;
+        }
+
+        function drawChips() {
+            const razon = $('razon-chips'), nif = $('nif-chips'), concepto = $('concepto-chips');
+            razon.replaceChildren(...G.razonChips(proveedores).map(c => chip(c.razon_social, c.nif_proveedor, m.razon_social === c.razon_social, () => {
+                setField('razon_social', c.razon_social);
+                const only = G.onlyNifOf(proveedores, c.razon_social);
+                if (only) setField('nif_proveedor', only);
+                drawChips();
+            })));
+            nif.replaceChildren(...G.nifChips(proveedores, m.razon_social).map(c => chip(c.nif_proveedor, m.razon_social ? '' : c.razon_social, m.nif_proveedor === c.nif_proveedor, () => {
+                setField('nif_proveedor', c.nif_proveedor);
+                if (!m.razon_social && c.razon_social) setField('razon_social', c.razon_social);
+                drawChips();
+            })));
+            concepto.replaceChildren(...conceptoSuggestions.map(s => chip(s.value, '', m.concepto_proveedor === s.value, () => {
+                setField('concepto_proveedor', s.value);
+                drawChips();
+            })));
+        }
+
+        function drawPagadoPor() {
+            const options = G.pagadoPorOptions(socios || [], me);
+            $('pagado-por').innerHTML = options.map(p => `
+                <label class="toggle-option stacked">
+                    <input type="radio" name="pagado_por" value="${esc(p.value)}">
+                    <span>${esc(p.label)}</span>
+                    <small>${esc(p.hint)}</small>
+                </label>`).join('');
+            $('socios-error').classList.toggle('hidden', socios !== null);
+            drawChoices();
+        }
+
+        function drawChoices() {
+            document.querySelectorAll('[data-choice]').forEach(group => {
+                const field = group.dataset.choice;
+                group.querySelectorAll('input').forEach(input => {
+                    const on = field === 'pagado_por' ? m.pagado_por === input.value : String(!!m[field]) === input.value;
+                    input.checked = on;
+                    input.parentElement.classList.toggle('active', on);
+                });
             });
         }
 
-        async function handleSubmit(e) {
+        // ---- Saving ----------------------------------------------------------
+
+        async function onSubmit(e) {
             e.preventDefault();
-
-            const location = document.getElementById('location-select').value;
-            const amount = parseFloat(document.getElementById('amount-input').value);
-            const currency = document.getElementById('currency-select').value;
-            const conceptMcf = document.getElementById('concept-select').value;
-            const conceptText = document.getElementById('concept-text').value.trim();
-            const isFiscal = document.querySelector('input[name="is_fiscal"]:checked').value === 'true';
-            const isInvestment = document.querySelector('input[name="is_investment"]:checked').value === 'true';
-
-            if (!location || !amount || !conceptMcf || !conceptText) {
-                alert('Por favor completa todos los campos');
+            const error = $('form-error');
+            const problem = G.validate(m);
+            if (problem) {
+                error.textContent = problem;
+                error.classList.remove('hidden');
+                if (!m.pagado_por) $('pagado-por').classList.add('missing');
                 return;
             }
-
-            document.getElementById('loading-overlay').classList.add('active');
-
+            error.classList.add('hidden');
+            $('loading-overlay').classList.add('active');
             try {
-                await submitGasto({
-                    location, amount, currency,
-                    conceptMcf, conceptText,
-                    isFiscal, isInvestment,
-                });
-
-                document.getElementById('loading-overlay').classList.remove('active');
-                document.getElementById('form-card').style.display = 'none';
-                document.getElementById('completion-message').style.display = 'block';
-
-            } catch (error) {
-                console.error('Error:', error);
-                document.getElementById('loading-overlay').classList.remove('active');
-                alert('Error al registrar. Intentalo de nuevo.');
+                await G.create(m);
+                $('completion-text').textContent = m.pagado_por === G.EMPRESA.value
+                    ? 'Registrado como pagado por la empresa.'
+                    : `Registrado como pagado por ${m.pagado_por}, de su bolsillo: ya cuenta en su saldo de Hub.`;
+                $('form-card').style.display = 'none';
+                $('completion-message').style.display = 'block';
+            } catch (err) {
+                error.textContent = 'Error al registrar: ' + (err.message || err);
+                error.classList.remove('hidden');
+            } finally {
+                $('loading-overlay').classList.remove('active');
             }
-        }
-
-        function submitGasto(data) {
-            // Single write path — Turso gastos + movements, no Google Sheet.
-            const now = new Date();
-            const payload = {
-                mcf_user: gastoData.user,
-                propiedad: data.location,
-                importe_total: data.amount,
-                currency: data.currency,
-                concepto_mcf: data.conceptMcf,
-                concepto_proveedor: data.conceptText,
-                is_fiscal: data.isFiscal,
-                es_inversion: data.isInvestment ? 'Si' : 'No',
-                fecha: now.toISOString(),
-            };
-            return $.ajax({
-                type: "POST",
-                url: "/api/gastos/create",
-                dataType: "json",
-                crossDomain: true,
-                contentType: "application/json; charset=utf-8",
-                data: JSON.stringify(payload),
-            });
         }
     </script>
 </body>

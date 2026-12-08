@@ -1,4 +1,4 @@
-import { requireReader } from '../_lib/web-auth.js';
+import { currentOwner, requireReader } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
 import { esMexico } from '../_lib/sucursales.js';
 
@@ -26,7 +26,9 @@ const GASTOS_CATEGORIES = new Set([
 ]);
 
 export default async function handler(req, res) {
-  const reader = requireReader(req, res);
+  // Any signed-in owner, not only with the second PIN, because the gasto form in /gastos uses it too. Or the accountant.
+  const owner = req.method !== 'OPTIONS' && currentOwner(req);
+  const reader = owner ? { user: owner.user, role: 'owner' } : requireReader(req, res);
   if (!reader) return;
   setCors(res);
   if (req.method === 'OPTIONS') return res.status(200).end();

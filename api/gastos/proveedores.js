@@ -1,4 +1,4 @@
-import { requireReports } from '../_lib/web-auth.js';
+import { requireOwner } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
 
 /**
@@ -19,7 +19,8 @@ import turso from '../_lib/turso.js';
  *   }
  */
 export default async function handler(req, res) {
-  if (!requireReports(req, res)) return;
+  // Any signed-in owner, not only with the second PIN: the gasto form in /gastos uses it too.
+  if (req.method !== 'OPTIONS' && !requireOwner(req, res)) return;
   setCors(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
