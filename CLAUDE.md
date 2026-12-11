@@ -151,6 +151,7 @@ This join enriches transactions with product metadata (mission, size, minutes, c
 | `KIOSK_WATCH_SECRET` | Vercel + AWS Lambda (mcf_kioskWatch) | Shared secret for `POST /api/kiosk/watch-tick`. Generated once and never stored elsewhere, so to change it, set a new value on both sides |
 | `KIOSK_WATCH_URL` | AWS Lambda (mcf_kioskWatch) | The website's watch-tick address |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Vercel + AWS Lambda (mcf_kioskWatch) | The kiosk alerts group. **Not set yet**: until they are, alerts stay open and retry, and nobody is told |
+| `MCF_ACCOUNTANT_ACCESS` | Vercel | `open` turns on the accountant's access at `/cuentas`. Anything else, or unset, refuses her password and her open session. **Off since 2026-12-11** (change of accountant) |
 | `NOTION_API_KEY` | Migration script only | No longer needed in production |
 
 ## API Routes
@@ -262,8 +263,9 @@ Gmail (sales reports) -> mcf_gmailReadtoS3 -> S3 "mcf-sales" bucket
 
 ## Accountant Access
 
-- **Login**: `/cuentas`, with a password hashed in `kiosk_users` under `role = 'accountant'`, which neither the owner PIN check nor the kiosks read. Set or replace it with `node scripts/set-accountant-password.mjs <nombre>`, run in your own terminal because it prints the password. Wrong tries have their own lockout scope, so they can't lock owners out. Sign-ins go to `kiosk_audit`.
+- **Login**: `/cuentas`, with a password hashed in `kiosk_users` under `role = 'accountant'`, which neither the owner PIN check nor the kiosks read. Set or replace it with `node scripts/set-accountant-password.mjs <nombre>`, which keeps one accountant at a time and removes any other's login, run in your own terminal because it prints the password. Wrong tries have their own lockout scope, so they can't lock owners out. Sign-ins go to `kiosk_audit`.
 - **Session**: a signed `mcf_accountant` cookie naming her, with the same limits as `mcf_reports`. A session already open survives a password change until it lapses (30 idle minutes, 12 hours at most).
+- **Off switch**: all of it works only while `MCF_ACCOUNTANT_ACCESS=open` on Vercel (`accountantAccessOpen` in `api/_lib/web-auth.js`). Without it `/cuentas` answers 403 and her cookie opens nothing, an open session included. Off since 2026-12-11 for a change of accountant. To let the new one in: run the script with her name (it removes every other accountant's login), set `MCF_ACCOUNTANT_ACCESS=open` in Vercel, and redeploy.
 - **What she reaches**: only the routes using `requireReader`, all GET: `reports/pnl`, `reports/gastos-detail`, `gastos/list`, `gastos/catalog`, `gastos/drive-folder`, `export/month`. Everything else keeps `requireReports` or `requireOwner` and refuses her. Adding a route to her list means switching it to `requireReader` and updating `ACCOUNTANT_ROUTES` in `tests/kiosk/web-auth.test.js`.
 - **Client**: `mcf-gate.js` never shows her a PIN prompt and sends her to `/cuentas` when her session lapses. `/reporte` takes `accountantMode` from the server, so a new tab stays locked, and hides the write controls.
 - **Outside the app**: what she can do in the Drive folder behind "Ir a Drive" is a Google permission.

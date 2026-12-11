@@ -97,8 +97,17 @@ export function currentOwner(req, nowMs = Date.now()) {
   return claims ? { user: claims.user, reports: !!reports } : null;
 }
 
+/**
+ * Whether the accountant's access is on at all. Off unless MCF_ACCOUNTANT_ACCESS is 'open' on the server: then /cuentas
+ * refuses every password and her cookie opens nothing, including a session she already had open. Turned off on
+ * 2026-12-11 for a change of accountant. To turn it back on, set her login first (scripts/set-accountant-password.mjs,
+ * which removes any other accountant), then set MCF_ACCOUNTANT_ACCESS=open in Vercel and redeploy.
+ */
+export const accountantAccessOpen = () => process.env.MCF_ACCOUNTANT_ACCESS === 'open';
+
 /** The accountant signed in here, or null. */
 export function currentAccountant(req, nowMs = Date.now()) {
+  if (!accountantAccessOpen()) return null;
   return readToken(cookies(req)[ACCOUNTANT], 'accountant', nowMs)?.user ?? null;
 }
 
@@ -140,7 +149,7 @@ export function requireReader(req, res, nowMs = Date.now()) {
   if (req.method === 'OPTIONS') return { user: null, role: 'preflight' };
   const owner = useIdleCookie(req, res, REPORTS, 'reports', nowMs);
   if (owner) return { user: owner.user, role: 'owner' };
-  const accountant = useIdleCookie(req, res, ACCOUNTANT, 'accountant', nowMs);
+  const accountant = accountantAccessOpen() && useIdleCookie(req, res, ACCOUNTANT, 'accountant', nowMs);
   return accountant ? { user: accountant.user, role: 'accountant' } : refuse(req, res);
 }
 

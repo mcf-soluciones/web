@@ -18,6 +18,7 @@ const url = `file:${join(dir, 'mexico.db').replace(/\\/g, '/')}`;
 process.env.TURSO_DATABASE_URL = url;
 process.env.TURSO_AUTH_TOKEN = '';
 process.env.MCF_SESSION_SECRET = 'test-secret';
+process.env.MCF_ACCOUNTANT_ACCESS = 'open';
 process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON = '{}'; // never used: no fixture Spain row has a factura
 
 const API = fileURLToPath(new URL('../../api/', import.meta.url));

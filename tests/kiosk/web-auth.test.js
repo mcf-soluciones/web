@@ -17,6 +17,7 @@ const url = `file:${join(dir, 'web.db').replace(/\\/g, '/')}`;
 process.env.TURSO_DATABASE_URL = url;
 process.env.TURSO_AUTH_TOKEN = '';
 process.env.MCF_SESSION_SECRET = 'test-secret';
+process.env.MCF_ACCOUNTANT_ACCESS = 'open';
 
 const API = fileURLToPath(new URL('../../api/', import.meta.url));
 const schema = readFileSync(new URL('../../scripts/schema-kiosk.sql', import.meta.url), 'utf8');
@@ -325,6 +326,31 @@ test('her sign-in: wrong and right password, what it opens, and what gets noted'
 
   const noted = (await db.execute(`SELECT mcf_user, action FROM kiosk_audit ORDER BY id`)).rows.map(r => `${r.mcf_user}:${r.action}`);
   assert.deepEqual(noted.slice(-2), ['null:web.accountant_wrong_password', 'contadora:web.accountant_signin']);
+});
+
+test('with her access off, her password and an open session both stop working, and owners are untouched', async () => {
+  const cuentas = await route('auth/cuentas');
+  const ok = await call(cuentas, { body: { password: ACCOUNTANT_PASSWORD } });
+  const headers = { cookie: cookieHeader(ok) };
+  assert.equal(requireReader({ method: 'GET', headers }, fakeRes()).role, 'accountant');
+
+  for (const off of [undefined, '', 'closed', 'OPEN']) {
+    if (off === undefined) delete process.env.MCF_ACCOUNTANT_ACCESS;
+    else process.env.MCF_ACCOUNTANT_ACCESS = off;
+    try {
+      const refused = await call(cuentas, { body: { password: ACCOUNTANT_PASSWORD } });
+      assert.equal(refused.statusCode, 403, String(off));
+      assert.equal(refused.headers['set-cookie'], undefined);
+      assert.equal(currentAccountant({ headers }), null);
+      assert.equal(requireReader({ method: 'GET', headers }, fakeRes()), null);
+      for (const name of ACCOUNTANT_ROUTES) {
+        assert.equal((await call(await route(name), { method: 'GET', headers })).statusCode, 401, name);
+      }
+      assert.deepEqual(requireReader({ method: 'GET', headers: signedIn('lalo', { reports: true }) }, fakeRes()), { user: 'lalo', role: 'owner' });
+    } finally {
+      process.env.MCF_ACCOUNTANT_ACCESS = 'open';
+    }
+  }
 });
 
 test('her wrong passwords and the owners\' wrong PINs have separate lockouts', async () => {
