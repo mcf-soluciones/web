@@ -3,7 +3,13 @@ _site/
 .env
 node_modules/
 .vercel
-.claude/
+# Claude Code: personal and local files stay out; the shared kit is committed (see .claude/README.md)
+/.claude/*
+!/.claude/README.md
+!/.claude/settings.json
+!/.claude/rules/
+!/.claude/skills/
+!/.claude/hooks/
 .vscode/
 # Sample/working Excel files used during development
 MovimientosCuenta*.xlsx
@@ -12,3 +18,6 @@ Ventas Consolidado*.xlsx
 # Geo ETL scratch space (GML downloads, intermediate GeoJSON, build logs).
 # The committed artifacts are public/geo/** and scripts/geo/*.csv only.
 tmp/
+
+# Claude Code personal settings and local files
+/.claude/settings.local.json
