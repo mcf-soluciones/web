@@ -148,6 +148,8 @@ This join enriches transactions with product metadata (mission, size, minutes, c
 | `MCF_SESSION_SECRET` | Optional, local only | Signs the sign-in cookies when there is no `TURSO_AUTH_TOKEN`, as on a file database |
 | `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON` | Vercel (`/api/gastos`) | Service account for receipt uploads (project: mcf-lambda-to-drive-gastos) |
 | `GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON` | Vercel (`/api/gastos-sheets`) | Service account for spreadsheet appends (project: western-evening-264012) |
+| `GOOGLE_PLACES_API_KEY` | Vercel (`/api/laundries/discover`) | Google Places key (legacy Places API) for the laundry discovery sweep |
+| `LAUNDRY_DRIVE_FOLDER_ID` | Vercel (`/api/laundries/photo`) | Drive folder for laundry pin photos and attachments; shared with the gastos service account |
 | `KIOSK_WATCH_SECRET` | Vercel + AWS Lambda (mcf_kioskWatch) | Shared secret for `POST /api/kiosk/watch-tick`. Generated once and never stored elsewhere, so to change it, set a new value on both sides |
 | `KIOSK_WATCH_URL` | AWS Lambda (mcf_kioskWatch) | The website's watch-tick address |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Vercel + AWS Lambda (mcf_kioskWatch) | The kiosk alerts group. **Not set yet**: until they are, alerts stay open and retry, and nobody is told |
