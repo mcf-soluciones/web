@@ -1,6 +1,8 @@
 import { requireReader } from '../_lib/web-auth.js';
 import { getDriveService } from '../_lib/google-auth.js';
 import { getOrCreateMonthFolder } from '../_lib/drive-folders.js';
+import turso from '../_lib/turso.js';
+import { inProgress, readerMonths } from '../_lib/accountant-release.js';
 
 const DRIVE_FOLDER_ID = '1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a';
 
@@ -12,9 +14,13 @@ const DRIVE_FOLDER_ID = '1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a';
  * "Ir a Drive" button always lands on a real folder.
  *
  * Response: { folder_id, folder_name, url }
+ *
+ * The accountant gets no link for a month past the cut-off (api/_lib/accountant-release.js): 403, en_progreso. What
+ * she can open in Drive itself is a Google permission.
  */
 export default async function handler(req, res) {
-  if (!requireReader(req, res)) return;
+  const reader = requireReader(req, res);
+  if (!reader) return;
   setCors(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -23,6 +29,8 @@ export default async function handler(req, res) {
     const mm = toInt(req.query.mm);
     const yyyy = toInt(req.query.yyyy);
     if (!mm || !yyyy) return res.status(400).json({ error: 'mm and yyyy are required' });
+
+    if (!(await readerMonths(turso, reader)).released(yyyy, mm)) return res.status(403).json(inProgress(yyyy, mm));
 
     const drive = getDriveService();
     const folderId = await getOrCreateMonthFolder(drive, DRIVE_FOLDER_ID, yyyy, mm);

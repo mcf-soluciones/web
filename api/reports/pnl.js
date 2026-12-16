@@ -1,4 +1,5 @@
 import { requireReader } from '../_lib/web-auth.js';
+import { blankMonths, inProgress, readerMonths } from '../_lib/accountant-release.js';
 import { detailIndex, storesOnSalesOnly } from '../_lib/sales-fallback.js';
 import turso from '../_lib/turso.js';
 import { MEXICO, MEXICO_COMPANY, sinMexico, tiendaMexico } from '../_lib/sucursales.js';
@@ -18,6 +19,9 @@ import { MEXICO, MEXICO_COMPANY, sinMexico, tiendaMexico } from '../_lib/sucursa
  * Spain only, unless an owner asks for mexico=1 at MCF scope. Then the Mexican stores join the same rows as any other
  * store, in Ingresos and each gasto split, and the totals and cards include them. No IVA or Impuesto de Sociedades is
  * computed on them, since those were already paid in Mexico, so N8, N8a and computeYearProfitBase stay Spain's.
+ *
+ * The accountant sees only released months (api/_lib/accountant-release.js): a month past the cut-off answers
+ * { en_progreso: true }, and in a released month's year the later months come back blank.
  */
 export default async function handler(req, res) {
   const reader = requireReader(req, res);
@@ -32,6 +36,9 @@ export default async function handler(req, res) {
     const scope = normalizeScope(req.query.scope);
     if (!mm || !yyyy) return res.status(400).json({ error: 'mm and yyyy are required' });
 
+    const months = await readerMonths(turso, reader);
+    if (!months.released(yyyy, mm)) return res.status(200).json(inProgress(yyyy, mm));
+
     const [topline, yearData, activations] = await Promise.all([
       computeTopline(mm, yyyy, scope),
       computeYearPnl(yyyy, mm, scope),
@@ -39,6 +46,7 @@ export default async function handler(req, res) {
     ]);
     const verMexico = reader.role === 'owner' && scope === 'mcf' && req.query.mexico === '1';
     if (verMexico) addMexico(topline, yearData, await readMexico(yyyy));
+    blankMonths(yearData, months.hidden(yyyy));
 
     return res.status(200).json({
       period: { mm, yyyy },

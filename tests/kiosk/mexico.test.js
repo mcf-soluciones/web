@@ -172,6 +172,9 @@ const close = (a, b, label) => assert.ok(Math.abs(a - b) < 1e-9, `${label}: ${a}
 before(async () => {
   assert.ok(process.env.TURSO_DATABASE_URL.startsWith('file:'));
   for (const sql of TABLES) await db.execute(sql);
+  // The real schema, which releases every month through 2026-11 to the accountant; the fixtures are October 2026.
+  const release = readFileSync(new URL('../../scripts/schema-accountant-release.sql', import.meta.url), 'utf8');
+  for (const stmt of release.split(/;\s*\n/).map(s => s.replace(/--[^\n]*/g, '').trim()).filter(Boolean)) await db.execute(stmt);
   await db.execute(`INSERT INTO bs_lines (code, section, label) VALUES ('A-C-7', 'assets', 'Efectivo'), ('A-NC-2', 'assets', 'Inmovilizado')`);
   await db.execute(`INSERT INTO property_activation (property, start_date, label) VALUES ('usera', '2020-01-01', '(001) Usera'), ('hortaleza', '2025-08-01', '(002) Hortaleza')`);
   await db.batch([

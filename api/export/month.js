@@ -3,6 +3,7 @@ import XLSX from 'xlsx';
 import archiver from 'archiver';
 import turso from '../_lib/turso.js';
 import { sinMexico } from '../_lib/sucursales.js';
+import { inProgress, readerMonths } from '../_lib/accountant-release.js';
 import { getDriveService } from '../_lib/google-auth.js';
 
 /**
@@ -19,9 +20,12 @@ import { getDriveService } from '../_lib/google-auth.js';
  *
  * Each factura file is renamed strictly by the gasto `id` so the accountant
  * can match a row in the xlsx to the PDF in one glance.
+ *
+ * The accountant can't export a month past the cut-off (api/_lib/accountant-release.js): 403, en_progreso.
  */
 export default async function handler(req, res) {
-  if (!requireReader(req, res)) return;
+  const reader = requireReader(req, res);
+  if (!reader) return;
   setCors(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -30,6 +34,8 @@ export default async function handler(req, res) {
     const mm = toInt(req.query.mm);
     const yyyy = toInt(req.query.yyyy);
     if (!mm || !yyyy) return res.status(400).json({ error: 'mm and yyyy are required' });
+
+    if (!(await readerMonths(turso, reader)).released(yyyy, mm)) return res.status(403).json(inProgress(yyyy, mm));
 
     const ym = `${yyyy}-${String(mm).padStart(2, '0')}`;
 
