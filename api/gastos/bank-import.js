@@ -137,11 +137,15 @@ export default async function handler(req, res) {
       if (rule) summary.matched++;
       else summary.unmatched++;
 
-      // Mirror to movements (for Hub balances)
-      await turso.execute({
+      // Mirror to movements (for Hub balances), linked through gastos.movement_id.
+      const mov = await turso.execute({
         sql: `INSERT INTO movements (movement, type, account, euros, propiedad, mcf_user, date_real, description, icon)
               VALUES (?, 'gasto', 'cash', ?, ?, ?, ?, ?, '🏦')`,
         args: [title, importeTotal, propiedadCanonical, mcfUser, fecha, description],
+      });
+      await turso.execute({
+        sql: 'UPDATE gastos SET movement_id = ? WHERE id = ?',
+        args: [Number(mov.lastInsertRowid), gastoId],
       });
 
       if (summary.sample.length < 5) {

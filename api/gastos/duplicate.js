@@ -1,5 +1,6 @@
 import { requireReports } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
+import { addMovement } from '../_lib/gasto-movement.js';
 
 /**
  * POST /api/gastos/duplicate   body: { ids: [<id>, ...] }
@@ -7,7 +8,8 @@ import turso from '../_lib/turso.js';
  * Reads each given gasto row and inserts a copy. Copies keep all fields
  * except id, sheet_row_id and created_at (which is set to now). `fecha`,
  * `mm`, `yyyy` are preserved so the clone stays in the same period — the
- * user can edit those in the new row if they want.
+ * user can edit those in the new row if they want. Each copy gets its own movements row, as a new
+ * gasto does, so a copy paid by a partner counts in their Hub balance.
  *
  * Returns the new row ids so the UI can refresh the list.
  */
@@ -56,7 +58,9 @@ export default async function handler(req, res) {
           r.importe_total, r.propiedad,
         ],
       });
-      newIds.push(Number(ins.lastInsertRowid));
+      const newId = Number(ins.lastInsertRowid);
+      await addMovement(turso, newId);
+      newIds.push(newId);
     }
 
     return res.status(200).json({
