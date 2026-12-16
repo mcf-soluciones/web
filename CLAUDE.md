@@ -36,6 +36,11 @@ The cloud environment may carry the production Turso and AWS credentials. Tests 
 Anything that writes to Turso, sends a Telegram alert or invokes a Lambda is a production write:
 ask first.
 
+To reach Turso from a cloud session, the environment's network must allow the database host
+(`mcf-eflores89.aws-us-west-2.turso.io`, added 2026-12-16), and Node scripts must run with
+`NODE_USE_ENV_PROXY=1`: Node's built-in fetch, which `@libsql/client` uses, ignores the session's
+proxy otherwise and fails with `getaddrinfo ENOTFOUND`.
+
 ## Guardrails
 
 - **Spain and Mexico stay separate:** Mexican stores never enter Spain's numbers (see
