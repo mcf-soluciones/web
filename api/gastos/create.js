@@ -4,6 +4,7 @@ import { getDriveService } from '../_lib/google-auth.js';
 import { getOrCreateMonthFolder } from '../_lib/drive-folders.js';
 import { canonicalizePropiedad } from '../_lib/propiedad.js';
 import { requireOwner } from '../_lib/web-auth.js';
+import { addMovement } from '../_lib/gasto-movement.js';
 import { MEXICO_DRIVE_FOLDER_ID, esMexico } from '../_lib/sucursales.js';
 
 const DRIVE_FOLDER_ID = '1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a';
@@ -148,19 +149,9 @@ export default async function handler(req, res) {
 
     const gastoId = Number(insert.lastInsertRowid);
 
-    // Create matching movements row so Hub user balances stay correct. Mexico's money
+    // Its movements row, so Hub balances stay correct, linked through gastos.movement_id. Mexico's money
     // is not in those balances, or in Spain's cash on the balance sheet.
-    let movementId = null;
-    if (mcfUser && !esMexico(propiedad)) {
-      const movTitle = title;
-      const movDescription = `Concepto: ${body.concepto_proveedor || conceptoMcf || '-'}\nImporte: ${importeTotal} ${body.currency || 'EUR'}\nFiscal: ${isFiscal ? 'Si' : 'No'}\nInversion: ${esInversion}\nRegistrado por: ${owner}`;
-      const mov = await turso.execute({
-        sql: `INSERT INTO movements (movement, type, account, euros, propiedad, mcf_user, date_real, description, icon)
-              VALUES (?, 'gasto', 'cash', ?, ?, ?, ?, ?, '💸')`,
-        args: [movTitle, importeTotal, propiedad, mcfUser, fecha, movDescription],
-      });
-      movementId = Number(mov.lastInsertRowid);
-    }
+    const movementId = await addMovement(turso, gastoId, { registradoPor: owner });
 
     return res.status(200).json({
       success: true,

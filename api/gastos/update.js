@@ -2,6 +2,7 @@ import { requireReports } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
 import { EDITABLE_FIELDS, coerce } from '../_lib/gastos-editable.js';
 import { canonicalizePropiedad } from '../_lib/propiedad.js';
+import { MOVEMENT_FIELDS, syncMovement } from '../_lib/gasto-movement.js';
 
 /**
  * PATCH /api/gastos/update
@@ -12,6 +13,8 @@ import { canonicalizePropiedad } from '../_lib/propiedad.js';
  *   - If fecha changes, mm/yyyy are re-derived from the new fecha.
  *   - If cuenta changes, categoria_gastos_mcf is re-resolved from catalogo_cuentas.
  *   - If importe_total changes, the legacy `gasto` column is kept in sync.
+ *   - If who paid, the amount, fecha or propiedad changes, the gasto's movements row follows
+ *     (api/_lib/gasto-movement.js), so Hub balances stay right.
  */
 export default async function handler(req, res) {
   if (!requireReports(req, res)) return;
@@ -111,12 +114,14 @@ export default async function handler(req, res) {
       sql: `UPDATE gastos SET ${setClause} WHERE id = ?`,
       args,
     });
+    const movement = fields.some(f => MOVEMENT_FIELDS.includes(f)) ? await syncMovement(turso, id) : null;
 
     return res.status(200).json({
       success: true,
       id,
       updated_fields: fields,
       rows_changed: Number(rs.rowsAffected) || 0,
+      movement,
     });
   } catch (err) {
     console.error('gastos/update error:', err);

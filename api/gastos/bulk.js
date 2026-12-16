@@ -2,6 +2,7 @@ import { requireReports } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
 import { BULK_FIELDS, coerce } from '../_lib/gastos-editable.js';
 import { canonicalizePropiedad } from '../_lib/propiedad.js';
+import { MOVEMENT_FIELDS, syncMovement } from '../_lib/gasto-movement.js';
 
 /**
  * PATCH /api/gastos/bulk
@@ -10,6 +11,7 @@ import { canonicalizePropiedad } from '../_lib/propiedad.js';
  * Applies the same column change(s) to N rows. Uses a batch transaction.
  * Allowed fields: see BULK_FIELDS whitelist — numeric columns (importe_*)
  * are intentionally excluded; those should be edited per-row.
+ * Changing who paid (user_name) or propiedad moves each row's movements row with it.
  */
 export default async function handler(req, res) {
   if (!requireReports(req, res)) return;
@@ -55,6 +57,9 @@ export default async function handler(req, res) {
       sql: `UPDATE gastos SET ${setClause} WHERE id IN (${placeholders})`,
       args,
     });
+    if (fields.some(f => MOVEMENT_FIELDS.includes(f))) {
+      for (const id of ids) await syncMovement(turso, id);
+    }
 
     return res.status(200).json({
       success: true,

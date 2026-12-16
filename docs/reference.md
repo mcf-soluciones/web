@@ -100,6 +100,7 @@ mcf-web/
     schema.sql             # Turso schema: 9 operational tables
     schema-sales-detail.sql# Turso schema: products + sales_detail tables
     migrate-notion-to-turso.js  # One-time migration script (already run)
+    schema-gastos-movement-link.sql + run-schema-gastos-movement-link.js  # gastos.movement_id, and links existing rows (applied 2026-12-16)
 
   docs/
     adding-a-sucursal.md   # Runbook: every surface a new store touches
@@ -125,7 +126,7 @@ mcf-web/
 | `inventory` | Supply levels (3 rows per visit: Bodega, Bomba 1, Bomba 2) | `/api/visitas` | name, propiedad, location, jabon, suavizante, oxigeno |
 | `insumos` | Supply purchase requests | `/api/visitas` | task_name |
 | `sales` | Daily sales totals (from CSV pipeline) | AWS `mcf_dailySales` Lambda | movement, type, account, euros, mcf_user, date_real |
-| `gastos` | Detailed expenses with receipt URLs | `/api/gastos` | concepto_text, user_name, gasto, importe_iva, recibo_url, is_fiscal |
+| `gastos` | Detailed expenses with receipt URLs | `/api/gastos/create`, bank import | concepto_text, user_name, gasto, importe_iva, recibo_url, is_fiscal, movement_id (see Gasto and movement) |
 
 ### Analytics Tables (from Excel import)
 
@@ -178,18 +179,20 @@ Routes by `body.type`:
 
 All gastos writes flow through Turso; the Google Sheet is a frozen archive.
 
-- **`POST /api/gastos/create`** — single write path for a new gasto. Accepts all columns + optional base64 `file` (factura PDF → Drive folder `1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a`). Inserts into `gastos` AND a matching row into `movements` (so Hub user balances stay correct). Derives `categoria_gastos_mcf` from `catalogo_cuentas` via `cuenta`.
+- **`POST /api/gastos/create`** — single write path for a new gasto. Accepts all columns + optional base64 `file` (factura PDF → Drive folder `1L44fCCmEsOQW0SvxvduC6QthJlt-DC7a`). Inserts into `gastos` AND a matching row into `movements` (so Hub user balances stay correct), linked through `gastos.movement_id`. Derives `categoria_gastos_mcf` from `catalogo_cuentas` via `cuenta`.
   - **Who paid** (`pagado_por`, required by both forms, no default): a partner's name files the gasto under that partner and its `movements` row counts against their Hub balance. Any partner, not only the one signed in, because one may enter a gasto another paid; the name must be an `owner` in `kiosk_users`, and the movement's description notes `Registrado por: <signed-in owner>`. `empresa` files it under `admin`, as /reporte always did. Anything else is a 400. A body without `pagado_por` (a page loaded before it existed) keeps the old rule: a person sent means that owner, `admin` stays `admin`.
 - **One form, two pages**: `/gastos` (Admin → Pago de un Gasto) and `/reporte` → Gastos → Nuevo detallado ask for the same fields and send the same body, both built by `public/js/gasto-form.js` (defaults, checks, payload, lookups, suggestion chips). A new gasto field goes there and in both pages' inputs. Only /reporte adds the loan-payment split and edit mode; in edit mode who paid is shown, not changed, because changing it would move a Hub balance.
 - **`GET /api/gastos/socios`** — the partners the forms list under "¿Quién lo pagó?": owners in `kiosk_users`, so a new partner appears once they have a PIN.
 - **Lookups** (`catalog`, `resolve-cuenta`, `proveedores`, `socios`, `suggest`) open with one sign-in (`requireOwner`; `catalog` also lets the accountant in), because `/gastos` asks for the PIN only once.
 - **`GET /api/gastos/list?yyyy=&mm=`** — full-row list with `catalogo_cuentas` join for the month table.
-- **`PATCH /api/gastos/update`** — inline single-row edits; server-side column whitelist in `api/_lib/gastos-editable.js`. Auto-re-derives `mm`/`yyyy` on `fecha` change and `categoria_gastos_mcf` on `cuenta` change.
-- **`PATCH /api/gastos/bulk`** — apply same column change to N rows. Only categorical fields are bulk-editable; numeric importes are per-row only.
+- **Gasto and movement**: `gastos.movement_id` names the gasto's own `movements` row, and `api/_lib/gasto-movement.js` keeps it in step. Editing who paid (`user_name`), `importe_total`, `fecha` or `propiedad`, by `update` or `bulk`, updates that movement; a gasto that loses its payer or moves to a Mexican store loses it (`movement_id = 0`), and one that gains a payer back gets a new one. `duplicate` gives each copy its own movement and `delete` removes it. `0` means no movement on purpose; `NULL` means not known (older rows that `scripts/run-schema-gastos-movement-link.js` could not match for certain, mostly the Notion migration and same-second bank imports): those are never touched, so nothing counts twice.
+- **`PATCH /api/gastos/update`** — inline single-row edits; server-side column whitelist in `api/_lib/gastos-editable.js`. Auto-re-derives `mm`/`yyyy` on `fecha` change and `categoria_gastos_mcf` on `cuenta` change, and keeps the movement in step (above); the response says what happened to it in `movement`.
+- **`PATCH /api/gastos/bulk`** — apply same column change to N rows. Only categorical fields are bulk-editable (who paid and propiedad among them, which move each row's movement); numeric importes are per-row only.
+- **`POST /api/gastos/duplicate`** — copies rows, keeping their fecha; each copy gets its own movement.
 - **`GET /api/gastos/resolve-cuenta?concepto_mcf=&propiedad=`** — `catalogo_cuentas` lookup. User never picks the cuenta code; the form derives it from (concepto × propiedad). Propiedad is normalized: `usera` → `(001) Usera`, etc.
 - **`GET /api/gastos/suggest?cuenta=&field=`** — recent distinct values for `razon_social` / `nif_proveedor` / `concepto_proveedor` / `num_factura` / `concepto_banco` within a cuenta. GROUP BY TRIM(field) to dedupe whitespace variants. Drives the clickable suggestion chips in the detailed-entry modal.
 - **`POST /api/gastos/factura`** — re-attach a factura PDF to an existing gasto. Uploads to Drive, updates `recibo_url`.
-- **`DELETE /api/gastos/delete?id=`** — hard delete a single row (no soft delete — low-volume table).
+- **`DELETE /api/gastos/delete?id=`** — hard delete a single row (no soft delete — low-volume table), and its linked movement.
 - **`GET /api/export/month?yyyy=&mm=`** — streams a ZIP of `mcf-YYYY-MM.xlsx` (2 sheets: Ventas + Gastos with clickable Drive hyperlinks) + `facturas/*.pdf` for every gasto row with a `recibo_url`. Uses `xlsx` + `archiver`.
 
 ### Tickets (simplified receipts)

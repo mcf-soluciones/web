@@ -1,13 +1,14 @@
 import { requireReports } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
+import { removeMovementOf } from '../_lib/gasto-movement.js';
 
 /**
  * DELETE /api/gastos/delete?id=123   (also accepts POST { id })
  *
  * Hard-deletes a single gasto row. Low-volume table, no soft delete.
  * Does NOT touch the Drive-hosted factura file (kept for audit).
- * Does NOT remove the matching movements row — that ledger is its own source
- *   of truth and is not reliably linkable to a gastos row post-hoc.
+ * Removes the gasto's own movements row too (gastos.movement_id), so its payer's Hub balance goes
+ *   back. A gasto with no linked movement (movement_id NULL, older rows) leaves the ledger alone.
  */
 export default async function handler(req, res) {
   if (!requireReports(req, res)) return;
@@ -21,6 +22,7 @@ export default async function handler(req, res) {
     const id = toInt(req.query.id ?? req.body?.id);
     if (!id) return res.status(400).json({ error: 'id is required' });
 
+    await removeMovementOf(turso, id);
     const rs = await turso.execute({
       sql: `DELETE FROM gastos WHERE id = ?`,
       args: [id],
