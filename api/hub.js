@@ -64,21 +64,24 @@ export default async function handler(req, res) {
     const firstY = months[0].yyyy;
     const firstM = months[0].mm;
 
+    // Spain and Mexico apart: the chart stacks them, and only Spain's current month is topped up from `sales`,
+    // which Mexico never writes to.
     const monthlyRs = await turso.execute({
-      sql: `SELECT yyyy, mm, SUM(euro) AS total
+      sql: `SELECT yyyy, mm,
+                   SUM(CASE WHEN COALESCE(company, '') = ? THEN 0 ELSE euro END) AS spain,
+                   SUM(CASE WHEN COALESCE(company, '') = ? THEN euro ELSE 0 END) AS mexico
             FROM sales_detail
             WHERE (yyyy > ? OR (yyyy = ? AND mm >= ?))
               AND (yyyy < ? OR (yyyy = ? AND mm <= ?))
               AND UPPER(COALESCE(payment, '')) NOT LIKE '%CLIENTE%'
-              AND COALESCE(company, '') <> ?
             GROUP BY yyyy, mm`,
-      args: [firstY, firstY, firstM, curY, curY, curM, MEXICO_COMPANY],
+      args: [MEXICO_COMPANY, MEXICO_COMPANY, firstY, firstY, firstM, curY, curY, curM],
     });
     const monthTotals = new Map();
     for (const r of monthlyRs.rows) {
-      monthTotals.set(`${r.yyyy}-${r.mm}`, Number(r.total) || 0);
+      monthTotals.set(`${r.yyyy}-${r.mm}`, { spain: Number(r.spain) || 0, mexico: Number(r.mexico) || 0 });
     }
-    // Current month likely lags in sales_detail — top up from sales table (live pipeline)
+    // Current month likely lags in sales_detail — top up Spain from sales table (live pipeline)
     const curMonthStart = `${curY}-${String(curM).padStart(2, '0')}-01`;
     const curMonthRs = await turso.execute({
       sql: `SELECT COALESCE(SUM(euros), 0) AS total FROM sales WHERE date_real >= ?`,
@@ -86,13 +89,13 @@ export default async function handler(req, res) {
     });
     const curMonthLive = Number(curMonthRs.rows[0]?.total) || 0;
     const curKey = `${curY}-${curM}`;
-    const curFromDetail = monthTotals.get(curKey) || 0;
-    monthTotals.set(curKey, Math.max(curFromDetail, curMonthLive));
+    const cur = monthTotals.get(curKey) || { spain: 0, mexico: 0 };
+    monthTotals.set(curKey, { ...cur, spain: Math.max(cur.spain, curMonthLive) });
 
-    const salesByMonth = months.map(({ yyyy, mm }) => ({
-      yyyy, mm,
-      total: monthTotals.get(`${yyyy}-${mm}`) || 0,
-    }));
+    const salesByMonth = months.map(({ yyyy, mm }) => {
+      const { spain, mexico } = monthTotals.get(`${yyyy}-${mm}`) || { spain: 0, mexico: 0 };
+      return { yyyy, mm, spain, mexico, total: spain + mexico };
+    });
 
     // MTD this year vs same period last year.
     // Find the latest day with actual sales data this month, then compare

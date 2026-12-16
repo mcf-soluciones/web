@@ -374,13 +374,22 @@ test('the Inversión calculator models a new store on Monterrey\'s cuentas, with
   assert.ok(line.projected.every(v => v > 0), JSON.stringify(line.projected));
 });
 
-test('the Hub stays Spain only', async () => {
+test('the Hub stays Spain only, except Ventas 12 meses, which stacks Mexico apart', async () => {
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-05`;
   await venta('mcf', 'usera', 'LAVADORA 1', 5, { date });
   const without = await get('hub', {});
   await venta('mcf_mx', 'monterrey', 'MTY LAVADORA 1', 4.2, { date });
-  assert.deepEqual(await get('hub', {}), without);
+  await venta('mcf_mx', 'monterrey', 'MTY LAVADORA 1', 3, { date, payment: 'TARJETA CLIENTE' });
+  const withMexico = await get('hub', {});
+
+  const { salesByMonth, ...rest } = withMexico;
+  const { salesByMonth: before, ...restBefore } = without;
+  assert.deepEqual(rest, restBefore);
+  const cur = salesByMonth.at(-1);
+  close(cur.spain, before.at(-1).spain, 'Spain unchanged');
+  close(cur.mexico, 4.2, 'Mexico, without customer-card payments');
+  close(cur.total, cur.spain + 4.2, 'total');
 });
 
 test('in the Resumen each Mexican store is added to its sister, keeping its machines apart', async () => {

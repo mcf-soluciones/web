@@ -181,7 +181,7 @@
             <div class="bg-white border border-gray-200 rounded-xl p-5">
               <div class="flex items-baseline justify-between mb-3">
                 <h4 class="font-semibold text-gray-900">Ventas 12 meses</h4>
-                <span class="text-xs text-gray-500">Total mensual (ventas efectivas)</span>
+                <span class="text-xs text-gray-500">Total mensual, España + México (ventas efectivas)</span>
               </div>
               <div id="hub-month" class="w-full min-h-[240px]"></div>
             </div>
@@ -5243,12 +5243,13 @@ function reportApp() {
           const label = this.monthLabels[m.mm - 1].slice(0, 3);
           return `${label} ${String(m.yyyy).slice(2)}`;
         });
-        const totals = this.hub.salesByMonth.map(m => Math.round(m.total));
+        const spain = this.hub.salesByMonth.map(m => Math.round(m.spain ?? m.total));
+        const mexico = this.hub.salesByMonth.map(m => Math.round(m.mexico ?? 0));
         const opts = {
-          chart: { type: 'area', height: 240, fontFamily: 'inherit',
+          chart: { type: 'area', height: 240, fontFamily: 'inherit', stacked: true,
                    toolbar: { show: false }, animations: { speed: 400 } },
-          series: [{ name: 'Ventas', data: totals }],
-          colors: ['#2d6695'],
+          series: [{ name: 'España', data: spain }, { name: 'México', data: mexico }],
+          colors: ['#2d6695', '#d97706'],
           stroke: { curve: 'smooth', width: 2.5 },
           fill: { type: 'gradient',
                   gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.05,
@@ -5260,8 +5261,8 @@ function reportApp() {
                    labels: { style: { colors: '#64748b', fontSize: '11px' } } },
           yaxis: { labels: { formatter: (v) => this.fmtEUR(v),
                    style: { colors: '#64748b', fontSize: '11px' } } },
-          tooltip: { y: { formatter: (v) => this.fmtEUR(v) } },
-          legend: { show: false },
+          tooltip: { shared: true, y: { formatter: (v) => this.fmtEUR(v) } },
+          legend: { show: true, position: 'top', horizontalAlign: 'left', fontSize: '11px' },
         };
         try {
           if (this.hubCharts.monthly) this.hubCharts.monthly.destroy();

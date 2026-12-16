@@ -282,10 +282,11 @@ Gmail (sales reports) -> mcf_gmailReadtoS3 -> S3 "mcf-sales" bucket
 
 Monterrey (sucursal 3) and CDMX (sucursal 4), defined in `api/_lib/sucursales.js`. Amounts are entered in euros. Taxes are already paid in Mexico, so no IVA or Impuesto de Sociedades is ever computed on them.
 
-- **Spain-only, always**: balance sheet, cash flow, Hub, the monthly ZIP, the Inversión baseline, N8, N8a and `year_profit_base`. The accountant never sees Mexico.
+- **Spain-only, always**: balance sheet, cash flow, Hub (except its Ventas 12 meses chart), the monthly ZIP, the Inversión baseline, N8, N8a and `year_profit_base`. The accountant never sees Mexico.
 - **Sales** live only in `sales_detail` under `company = 'mcf_mx'`, never in `sales`. That alone keeps them out of everything filtering `company = 'mcf'` or reading `sales`.
 - **Gastos** share the `gastos` table with `propiedad` set to the store's label. Every Spain read adds `sinMexico()`, and a test fails if a new `FROM gastos` forgets it or isn't listed as exempt. They write no `movements` row, so Hub balances and balance sheet cash stay Spain's.
 - **Toggle** (partners, off on each page load): `mexico=1` on `reports/pnl` puts the stores in the same rows as any other, in Ingresos and each gasto split, gross, and the totals and cards include them. N8, N8a and IVA stay Spain's. On `gastos/list` it includes the rows, and on `reports/gastos-detail` it opens their Detalle. All ignore the flag for the accountant.
+- **Hub, Ventas 12 meses**: `api/hub.js` returns `salesByMonth[]` as `{ spain, mexico, total }` (customer-card payments left out of both) and the chart stacks España and México. Only Spain's current month is topped up from `sales`. The rest of the Hub (week chart, MTD, balances, inventory) stays Spain only.
 - **Resumen**: `reports/monthly` returns each Mexican row with `property` set to its Spanish sister (Usera + Monterrey, Hortaleza + CDMX) and `sucursal_real` keeping the original. The Quarto report, P&L store views, Pivot and Comparar don't merge.
 - **Inversión**: Monterrey's cuentas were the Compra TBC placeholder, and saved scenarios point at them, so the calculator still models a store it might buy on those codes. `projections/baseline` labels them `Sucursal nueva`, and Monterrey's real gastos never reach it. If Spain buys another store, its real gastos need their own catalog rows.
 
