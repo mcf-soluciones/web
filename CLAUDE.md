@@ -42,7 +42,8 @@ ask first.
   `api/_lib/sucursales.js` and its tests).
 - **The kiosk's error catalog** is `laundry-replacement`'s `error-catalog.json`, copied to
   `public/data/kiosk-errors.json`; a test checks they match.
-- **Accountant access is off** until a new accountant is set; don't turn it back on.
+- **The accountant sees only released months.** An owner sets "Liberado hasta" in /reporte → Configuración;
+  every route she reaches enforces it on the server (see Accountant Access in `docs/reference.md`).
 - Money and tax documents (tickets, facturas, NIF) are legal records: change their content only
   when the owner asks.
 
