@@ -763,10 +763,14 @@
           </div>
         </div>
 
-        <template x-if="!pnl && !loading">
+        <template x-if="!pnl && !pnlEnProgreso && !loading">
           <div class="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500 text-sm">
             Elige mes y año — los datos se cargan automáticamente.
           </div>
+        </template>
+
+        <template x-if="pnlEnProgreso">
+          <div x-html="enProgresoCard(pnlEnProgreso)"></div>
         </template>
 
         <template x-if="pnl && pnl.preliminary">
@@ -942,6 +946,9 @@
                             <span x-text="monthLabels[m-1].slice(0,3)"></span>
                             <template x-if="pnl.year.preliminary_months.includes(m)">
                               <span class="text-amber-600 font-bold" title="Preliminar (sales agregado)">*</span>
+                            </template>
+                            <template x-if="(pnl.year.hidden_months || []).includes(m)">
+                              <span class="block text-[10px] font-normal text-amber-700">en progreso</span>
                             </template>
                           </th>
                         </template>
@@ -1380,13 +1387,13 @@
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               Importar banco
             </button>
-            <button @click="gastosExport()" :disabled="gastosExportBusy || !gastosList"
+            <button x-show="!gastosEnProgreso" @click="gastosExport()" :disabled="gastosExportBusy || !gastosList"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-50 text-sm font-medium text-gray-700">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span x-show="!gastosExportBusy">Exportar mes (zip)</span>
               <span x-show="gastosExportBusy">Preparando…</span>
             </button>
-            <button @click="openDriveFolder()" :disabled="driveFolderBusy"
+            <button x-show="!gastosEnProgreso" @click="openDriveFolder()" :disabled="driveFolderBusy"
               title="Abrir la carpeta de Google Drive del mes seleccionado"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-50 text-sm font-medium text-gray-700">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7"/><path d="M10 14L21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
@@ -1403,10 +1410,18 @@
           </div>
         </div>
 
-        <template x-if="!gastosList && !loading">
+        <template x-if="!gastosList && !gastosEnProgreso && !loading">
           <div class="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500 text-sm">
             Elige mes y año — los datos se cargan automáticamente.
           </div>
+        </template>
+
+        <template x-if="gastosEnProgreso">
+          <div x-html="enProgresoCard(gastosEnProgreso)"></div>
+        </template>
+
+        <template x-if="gastosList && gastosList.released_through && gastosList.period.mm === 0">
+          <p class="text-xs text-gray-500">Solo meses cerrados: hasta <span class="font-semibold" x-text="releaseLabel(gastosList.released_through)"></span>.</p>
         </template>
 
         <template x-if="gastosList">
@@ -3438,14 +3453,83 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h3 class="font-semibold text-gray-900">Configuración</h3>
-            <p class="text-xs text-gray-500">Ajustes puntuales que afectan a todo el sistema (cierre fiscal, etc.).</p>
+            <p class="text-xs text-gray-500">Ajustes puntuales que afectan a todo el sistema (meses para contabilidad, cierre fiscal, etc.).</p>
           </div>
-          <button @click="loadTaxSettlements()" :disabled="taxSettlements.loading"
+          <button @click="loadConfiguracion()" :disabled="taxSettlements.loading"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-sm font-semibold shadow-sm">
             <svg x-show="!taxSettlements.loading" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
             <svg x-show="taxSettlements.loading" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
             Actualizar
           </button>
+        </div>
+
+        <!-- Meses liberados a contabilidad (api/accountant-release/*) -->
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+          <div class="px-5 py-3 border-b border-gray-200 flex items-start justify-between flex-wrap gap-2">
+            <div>
+              <h4 class="font-semibold text-gray-900">Meses liberados a contabilidad</h4>
+              <p class="text-xs text-gray-500 mt-1">
+                La contadora ve los gastos y el P&amp;L hasta el mes liberado, incluido. Los meses siguientes le aparecen como <span class="font-semibold">En progreso</span>, sin datos.
+                Liberar un mes libera también los anteriores; retirarlo oculta también los siguientes.
+              </p>
+              <p class="text-xs mt-1">
+                <template x-if="release.through">
+                  <span>Liberado hasta <span class="font-semibold text-gray-900" x-text="releaseLabel(release.through)"></span>
+                    <span class="text-gray-400" x-text="'· ' + (release.set_by || '') + ' · ' + (release.set_at || '').slice(0, 10)"></span></span>
+                </template>
+                <template x-if="!release.through && !release.loading && !release.error">
+                  <span class="text-amber-700 font-semibold">Ningún mes liberado: la contadora no ve datos.</span>
+                </template>
+                <template x-if="release.error">
+                  <span class="text-red-600" x-text="'Error: ' + release.error"></span>
+                </template>
+              </p>
+            </div>
+            <select x-model.number="release.year" class="rounded-md border-gray-300 text-sm focus:ring-brand-500 focus:border-brand-500">
+              <template x-for="y in releaseYears()" :key="y">
+                <option :value="y" x-text="y" :selected="y === release.year"></option>
+              </template>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="mcf-table text-[12px]">
+              <thead>
+                <tr>
+                  <th>Mes</th>
+                  <th>Contabilidad</th>
+                  <th style="width:140px;"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="mm in [1,2,3,4,5,6,7,8,9,10,11,12]" :key="release.year + '-' + mm">
+                  <tr class="hover:bg-gray-50" :class="releasePeriod(release.year, mm) === release.through ? 'bg-brand-50' : ''">
+                    <td class="font-semibold" x-text="monthLabels[mm - 1] + ' ' + release.year"></td>
+                    <td>
+                      <template x-if="releaseIsReleased(release.year, mm)">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-green-50 text-green-700 border border-green-200">Liberado</span>
+                      </template>
+                      <template x-if="!releaseIsReleased(release.year, mm) && releasePeriod(release.year, mm) <= release.current">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">En progreso</span>
+                      </template>
+                      <template x-if="releasePeriod(release.year, mm) > release.current">
+                        <span class="text-gray-300">—</span>
+                      </template>
+                    </td>
+                    <td class="text-center whitespace-nowrap">
+                      <template x-if="!releaseIsReleased(release.year, mm) && releasePeriod(release.year, mm) <= release.current">
+                        <button @click="releaseSet(releasePeriod(release.year, mm))" :disabled="release.busy"
+                          class="text-[11px] font-semibold text-brand-600 hover:text-brand-700 disabled:opacity-50">Liberar</button>
+                      </template>
+                      <template x-if="releaseIsReleased(release.year, mm)">
+                        <button @click="releaseRetract(release.year, mm)" :disabled="release.busy"
+                          class="text-[11px] text-red-500 hover:text-red-600 disabled:opacity-50">Retirar</button>
+                      </template>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Explainer card -->
@@ -4755,6 +4839,12 @@ function reportApp() {
       counterparty: '', notes: '' },
     loanDetail: { open: false, loading: false, error: null, data: null },
 
+    // Configuración / Meses liberados a contabilidad. through and current are 'YYYY-MM'.
+    release: { through: null, set_by: null, set_at: null, current: '', year: now.getFullYear(), loading: false, error: null, busy: false },
+    // The accountant's "en progreso" view: the period the server refused, or null.
+    pnlEnProgreso: null,
+    gastosEnProgreso: null,
+
     // Configuración / Cerrar año fiscal
     taxSettlements: {
       list: null, loading: false, error: null, saving: false, busy: {},
@@ -4839,6 +4929,16 @@ function reportApp() {
       return this.visibleNav().filter(n => !ids.includes(n.id));
     },
     mobileNavMore: false,
+
+    // What the accountant sees for a month not released yet (api/_lib/accountant-release.js). Generic on purpose.
+    enProgresoCard(period) {
+      const label = period && period.mm ? `${this.monthLabels[period.mm - 1]} ${period.yyyy}` : `Año ${period?.yyyy ?? ''}`;
+      return `<div class="bg-white border border-gray-200 rounded-xl p-8 text-center">
+        <div class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">En progreso</div>
+        <div class="mt-3 font-semibold text-gray-900">${label}</div>
+        <div class="mt-1 text-sm text-gray-500">Este periodo aún se está cerrando. Estará disponible aquí en cuanto esté listo.</div>
+      </div>`;
+    },
 
     async accountantLogout() {
       try { await fetch('/api/auth/cuentas', { method: 'DELETE' }); } catch { /* the cookie lapses by itself */ }
@@ -4946,7 +5046,7 @@ function reportApp() {
         else if (this.view === 'gastos') await this.loadGastos();
         else if (this.view === 'financiamiento') await this.loadFinanciamiento();
         else if (this.view === 'pivot') await this.loadPivot();
-        else if (this.view === 'configuraciones') await this.loadTaxSettlements();
+        else if (this.view === 'configuraciones') await this.loadConfiguracion();
         else if (this.view === 'mapa') await this.loadMapa();
       } catch (e) {
         console.error(e);
@@ -5196,7 +5296,9 @@ function reportApp() {
         const r = await fetch(url);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const data = await r.json();
-        this.pnl = data;
+        // The accountant asked for a month not released yet: a generic view, no data.
+        this.pnlEnProgreso = data.en_progreso ? data.period : null;
+        this.pnl = data.en_progreso ? null : data;
         this.loaded.pnl = { mm, yyyy, scope, mexico };
         // Reset expansion state on new load
         this.pnlOpen = { sections: {}, subs: {} };
@@ -6861,7 +6963,10 @@ function reportApp() {
         const mm = this.mm, yyyy = this.yyyy, mexico = this.verMexico;
         const r = await fetch(`/api/gastos/list?mm=${mm}&yyyy=${yyyy}${mexico ? '&mexico=1' : ''}`);
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        this.gastosList = await r.json();
+        const data = await r.json();
+        // The accountant asked for a month not released yet: a generic view, no data.
+        this.gastosEnProgreso = data.en_progreso ? data.period : null;
+        this.gastosList = data.en_progreso ? null : data;
         this.gastosSelected = {};
         this.gastosEditing = null;
         this.loaded.gastos = { mm, yyyy, mexico };
@@ -7024,6 +7129,59 @@ function reportApp() {
 
     activeLoans() {
       return (this.financiamiento.loans || []).filter(l => l.status === 'active');
+    },
+
+    async loadConfiguracion() {
+      await Promise.all([this.loadRelease(), this.loadTaxSettlements()]);
+    },
+
+    // ----- Configuración: Meses liberados a contabilidad --------------------
+    async loadRelease() {
+      this.release.loading = true;
+      this.release.error = null;
+      try {
+        const r = await fetch('/api/accountant-release/get', { cache: 'no-store' });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+        Object.assign(this.release, { through: data.released_through, set_by: data.set_by, set_at: data.set_at, current: data.current_period });
+      } catch (e) {
+        this.release.error = e.message || String(e);
+      } finally {
+        this.release.loading = false;
+      }
+    },
+    releasePeriod(yyyy, mm) { return `${yyyy}-${String(mm).padStart(2, '0')}`; },
+    releaseIsReleased(yyyy, mm) { return !!this.release.through && this.releasePeriod(yyyy, mm) <= this.release.through; },
+    releaseLabel(period) {
+      const [y, m] = String(period || '').split('-').map(Number);
+      return y && m ? `${this.monthLabels[m - 1]} ${y}` : '—';
+    },
+    releaseYears() {
+      const out = [];
+      for (let y = Number((this.release.current || '').slice(0, 4)) || new Date().getFullYear(); y >= 2023; y--) out.push(y);
+      return out;
+    },
+    async releaseSet(period, question) {
+      if (!confirm(question || `¿Liberar hasta ${this.releaseLabel(period)}? La contadora verá ese mes y todos los anteriores.`)) return;
+      this.release.busy = true;
+      try {
+        const r = await fetch('/api/accountant-release/set', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ released_through: period }),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+        await this.loadRelease();
+      } catch (e) {
+        alert('Error: ' + (e.message || e));
+      } finally {
+        this.release.busy = false;
+      }
+    },
+    releaseRetract(yyyy, mm) {
+      const before = mm === 1 ? this.releasePeriod(yyyy - 1, 12) : this.releasePeriod(yyyy, mm - 1);
+      const later = this.release.through !== this.releasePeriod(yyyy, mm) ? ' y los meses siguientes' : '';
+      return this.releaseSet(before, `¿Retirar ${this.releaseLabel(this.releasePeriod(yyyy, mm))}${later}? La contadora los verá como "En progreso". Quedará liberado hasta ${this.releaseLabel(before)}.`);
     },
 
     // ----- Configuración: Cerrar año fiscal -------------------------------

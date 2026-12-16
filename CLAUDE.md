@@ -36,13 +36,19 @@ The cloud environment may carry the production Turso and AWS credentials. Tests 
 Anything that writes to Turso, sends a Telegram alert or invokes a Lambda is a production write:
 ask first.
 
+To reach Turso from a cloud session, the environment's network must allow the database host
+(`mcf-eflores89.aws-us-west-2.turso.io`, added 2026-12-16), and Node scripts must run with
+`NODE_USE_ENV_PROXY=1`: Node's built-in fetch, which `@libsql/client` uses, ignores the session's
+proxy otherwise and fails with `getaddrinfo ENOTFOUND`.
+
 ## Guardrails
 
 - **Spain and Mexico stay separate:** Mexican stores never enter Spain's numbers (see
   `api/_lib/sucursales.js` and its tests).
 - **The kiosk's error catalog** is `laundry-replacement`'s `error-catalog.json`, copied to
   `public/data/kiosk-errors.json`; a test checks they match.
-- **Accountant access is off** until a new accountant is set; don't turn it back on.
+- **The accountant sees only released months.** An owner sets "Liberado hasta" in /reporte → Configuración;
+  every route she reaches enforces it on the server (see Accountant Access in `docs/reference.md`).
 - Money and tax documents (tickets, facturas, NIF) are legal records: change their content only
   when the owner asks.
 

@@ -1,13 +1,15 @@
 import { requireReader } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
 import { sinMexico } from '../_lib/sucursales.js';
+import { readerMonths } from '../_lib/accountant-release.js';
 
 /**
  * GET /api/reports/gastos-detail?cuenta=C1&yyyy=2026
  *
  * Returns every gasto row in the given cuenta_mcf for the year, with all
  * useful columns for the P&L detail modal. Spain only, unless an owner asks
- * for mexico=1, as the P&L does when it shows the Mexican stores' rows.
+ * for mexico=1, as the P&L does when it shows the Mexican stores' rows. The accountant gets only the rows of released
+ * months (api/_lib/accountant-release.js).
  *
  * Response:
  *   {
@@ -37,6 +39,7 @@ export default async function handler(req, res) {
     if (!cuenta) return res.status(400).json({ error: 'cuenta is required' });
     if (!yyyy) return res.status(400).json({ error: 'yyyy is required' });
     const verMexico = reader.role === 'owner' && req.query.mexico === '1';
+    const months = await readerMonths(turso, reader);
 
     const [rowsRs, catalogRs] = await Promise.all([
       turso.execute({
@@ -60,7 +63,7 @@ export default async function handler(req, res) {
       }),
     ]);
 
-    const rows = rowsRs.rows.map(r => ({
+    const rows = rowsRs.rows.filter(r => months.released(yyyy, Number(r.mm))).map(r => ({
       ...r,
       is_fiscal: Number(r.is_fiscal) === 1,
       importe_total: Number(r.importe_total) || 0,

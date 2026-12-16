@@ -3,11 +3,10 @@
  * hash, in kiosk_users with role 'accountant'. That role can't pass the owner PIN check or open a kiosk.
  *
  * There is one accountant at a time: setting a login removes every other accountant's, so a new accountant replaces
- * the old one. Her access also needs MCF_ACCOUNTANT_ACCESS=open on the server (api/_lib/web-auth.js).
+ * the old one.
  *
  * Run it in your own terminal, so the password only appears there. Run it again to replace a lost or shared password.
- * A session she already has open stays valid until it lapses: after 30 idle minutes, or 12 hours at most. To end one
- * at once, take MCF_ACCOUNTANT_ACCESS off and redeploy.
+ * A session she already has open stays valid until it lapses: after 30 idle minutes, or 12 hours at most.
  *
  * Usage:
  *   node scripts/set-accountant-password.mjs <nombre>

@@ -1,12 +1,15 @@
 import { requireReader } from '../_lib/web-auth.js';
 import turso from '../_lib/turso.js';
 import { sinMexico } from '../_lib/sucursales.js';
+import { inProgress, readerMonths } from '../_lib/accountant-release.js';
 
 /**
  * GET /api/gastos/list?yyyy=2026&mm=3
  *
  * Returns every gasto row for the month joined to catalogo_cuentas for display.
  * Used by the Gastos tab editable table. Spain only, unless an owner asks for mexico=1.
+ * The accountant gets only released months: a month past the cut-off answers { en_progreso: true }, and a whole year
+ * keeps only its released months (api/_lib/accountant-release.js).
  */
 export default async function handler(req, res) {
   const reader = requireReader(req, res);
@@ -21,6 +24,9 @@ export default async function handler(req, res) {
     const mm = mmRaw == null ? 0 : mmRaw;
     const yyyy = toInt(req.query.yyyy);
     if (!yyyy) return res.status(400).json({ error: 'yyyy is required' });
+
+    const months = await readerMonths(turso, reader);
+    if (!months.released(yyyy, mm > 0 ? mm : 1)) return res.status(200).json(inProgress(yyyy, mm));
 
     const monthClause = mm > 0 ? 'AND g.mm = ?' : '';
     const args = mm > 0 ? [yyyy, mm] : [yyyy];
@@ -50,7 +56,7 @@ export default async function handler(req, res) {
       args,
     });
 
-    const rows = rs.rows.map(r => ({
+    const rows = rs.rows.filter(r => months.released(yyyy, Number(r.mm))).map(r => ({
       ...r,
       is_fiscal: Number(r.is_fiscal) === 1,
       is_bank_import: r.bank_movement_hash != null,
@@ -69,6 +75,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       period: { mm, yyyy },
+      ...(months.limited ? { released_through: months.through } : {}),
       count: rows.length,
       total_operativo: total,
       total_inversion: totalInversion,

@@ -4,7 +4,7 @@
 
 MCF Soluciones operates self-service laundromats in Madrid (locations: **Usera** and **Hortaleza**). This web app is the operational platform used by staff to record daily activities: expenses, deposits, cash counts, incident reports, customer surveys, site visits with cleaning checklists, and inventory tracking. It also has a public-facing landing page at mcfsoluciones.com.
 
-The app is a collection of mobile-first HTML forms that submit data to a Turso (libSQL) database via Vercel serverless functions. Owners sign in with a personal 6-digit PIN checked on the server (`api/auth/pin.js`, `api/_lib/web-auth.js`), the same PIN as on the kiosk. Hub and every route only `/reporte` uses ask for the PIN a second time. Joanna and Kenia pick their name, and their forms stay open and take `?user=` from the URL. The accountant signs in at `/cuentas` with her own password and gets read-only Gastos and P&L, always Spain only.
+The app is a collection of mobile-first HTML forms that submit data to a Turso (libSQL) database via Vercel serverless functions. Owners sign in with a personal 6-digit PIN checked on the server (`api/auth/pin.js`, `api/_lib/web-auth.js`), the same PIN as on the kiosk. Hub and every route only `/reporte` uses ask for the PIN a second time. Joanna and Kenia pick their name, and their forms stay open and take `?user=` from the URL. The accountant signs in at `/cuentas` with her own password and gets read-only Gastos and P&L, always Spain only, for the months an owner has released.
 
 ## Architecture
 
@@ -134,6 +134,7 @@ mcf-web/
 | `products` | Product catalog (machines, prices, capacities) | 180 | product, precio, price_list, property, product_mission, product_size, product_mins |
 | `sales_detail` | Individual transactions since 2024 | ~90K | movid, date, yyyy, mm, payment, product, euro, price_list, property |
 | `tax_settlements` | Closed fiscal years (real IS paid, snapshot of profit base) | low | yyyy (PK), actual_is, year_profit_base, notes, filed_at |
+| `accountant_release` | How far the accountant may see; newest row is current (see Accountant Access) | low | released_through (`YYYY-MM`), set_by, set_at |
 
 **Join between sales_detail and products**: `sales_detail.product = products.product AND sales_detail.euro = products.precio AND sales_detail.price_list = products.price_list AND sales_detail.property = products.property`
 
@@ -153,7 +154,6 @@ This join enriches transactions with product metadata (mission, size, minutes, c
 | `KIOSK_WATCH_SECRET` | Vercel + AWS Lambda (mcf_kioskWatch) | Shared secret for `POST /api/kiosk/watch-tick`. Generated once and never stored elsewhere, so to change it, set a new value on both sides |
 | `KIOSK_WATCH_URL` | AWS Lambda (mcf_kioskWatch) | The website's watch-tick address |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Vercel + AWS Lambda (mcf_kioskWatch) | The kiosk alerts group. **Not set yet**: until they are, alerts stay open and retry, and nobody is told |
-| `MCF_ACCOUNTANT_ACCESS` | Vercel | `open` turns on the accountant's access at `/cuentas`. Anything else, or unset, refuses her password and her open session. **Off since 2026-12-11** (change of accountant) |
 | `NOTION_API_KEY` | Migration script only | No longer needed in production |
 
 ## API Routes
@@ -228,7 +228,7 @@ Endpoints under `/api/tax-settlements/*`:
 - **`POST /recalc`** — `{ yyyy }`. Re-snapshots `year_profit_base` for an existing closed year (use after editing prior-year gastos).
 - **`DELETE /delete?yyyy=`** — reopens the year; P&L falls back to the `N8` estimate.
 
-UI lives at `/reporte` → Configuración tab (admin-only). Schema in `scripts/schema-tax-settlements.sql`, applied by `node scripts/run-schema-tax-settlements.js`.
+UI lives at `/reporte` → Configuración tab (admin-only), below the accountant's released months (see Accountant Access). Schema in `scripts/schema-tax-settlements.sql`, applied by `node scripts/run-schema-tax-settlements.js`.
 
 ## Sales Pipeline (AWS)
 
@@ -267,8 +267,11 @@ Gmail (sales reports) -> mcf_gmailReadtoS3 -> S3 "mcf-sales" bucket
 
 - **Login**: `/cuentas`, with a password hashed in `kiosk_users` under `role = 'accountant'`, which neither the owner PIN check nor the kiosks read. Set or replace it with `node scripts/set-accountant-password.mjs <nombre>`, which keeps one accountant at a time and removes any other's login, run in your own terminal because it prints the password. Wrong tries have their own lockout scope, so they can't lock owners out. Sign-ins go to `kiosk_audit`.
 - **Session**: a signed `mcf_accountant` cookie naming her, with the same limits as `mcf_reports`. A session already open survives a password change until it lapses (30 idle minutes, 12 hours at most).
-- **Off switch**: all of it works only while `MCF_ACCOUNTANT_ACCESS=open` on Vercel (`accountantAccessOpen` in `api/_lib/web-auth.js`). Without it `/cuentas` answers 403 and her cookie opens nothing, an open session included. Off since 2026-12-11 for a change of accountant. To let the new one in: run the script with her name (it removes every other accountant's login), set `MCF_ACCOUNTANT_ACCESS=open` in Vercel, and redeploy.
-- **What she reaches**: only the routes using `requireReader`, all GET: `reports/pnl`, `reports/gastos-detail`, `gastos/list`, `gastos/catalog`, `gastos/drive-folder`, `export/month`. Everything else keeps `requireReports` or `requireOwner` and refuses her. Adding a route to her list means switching it to `requireReader` and updating `ACCOUNTANT_ROUTES` in `tests/kiosk/web-auth.test.js`.
+- **What she reaches**: only the routes using `requireReader`, all GET: `reports/pnl`, `reports/gastos-detail`, `gastos/list`, `gastos/catalog`, `gastos/drive-folder`, `export/month`. Everything else keeps `requireReports` or `requireOwner` and refuses her. Adding a route to her list means switching it to `requireReader`, applying the released months (next point) if it returns anything by month, and updating `ACCOUNTANT_ROUTES` in `tests/kiosk/web-auth.test.js`.
+- **Released months**: she sees a month only once an owner releases it, in /reporte → Configuración → "Meses liberados a contabilidad". It is one cut-off, "Liberado hasta" (`YYYY-MM`): that month and every earlier one are released, every later one is "en progreso". Releasing a month releases the earlier ones too, and retracting one hides the later ones too, so there are no gaps and her year-to-date figures always cover exactly the months she sees. Started at `2026-11` (December 2026 in progress).
+  - Stored in `accountant_release` (`scripts/schema-accountant-release.sql`, applied with `node scripts/run-schema-accountant-release.js`, which also inserts the `2026-11` starting row while the table is empty). Each change is a new row with who set it and when; the newest row is the current value. No row, or no table, means nothing is released (fails closed).
+  - Enforced on the server, in `api/_lib/accountant-release.js`, for every route above: `reports/pnl` and `gastos/list` answer `200 { en_progreso: true, period }` for a month past the cut-off, and /reporte shows a generic "En progreso" card. In a released month's P&L the later months come back as 0 (margins null) and are listed in `year.hidden_months`. `gastos/list` for a whole year (`mm=0`) and `reports/gastos-detail` keep only released months' rows. `export/month` and `gastos/drive-folder` answer 403 `{ en_progreso: true }`. Owners are never limited.
+  - Routes (owners, second PIN): `GET /api/accountant-release/get` returns the current value, `current_period` (this month in Madrid) and the last 20 changes; `POST /api/accountant-release/set` `{ released_through: 'YYYY-MM' }` sets it. A month that hasn't started yet can't be released.
 - **Client**: `mcf-gate.js` never shows her a PIN prompt and sends her to `/cuentas` when her session lapses. `/reporte` takes `accountantMode` from the server, so a new tab stays locked, and hides the write controls.
 - **Outside the app**: what she can do in the Drive folder behind "Ir a Drive" is a Google permission.
 

@@ -1,6 +1,6 @@
 import turso from '../_lib/turso.js';
 import { checkAccountantPassword, noteSignIn } from '../_lib/kiosk-pin.js';
-import { accountantAccessOpen, signInAccountant, signOut } from '../_lib/web-auth.js';
+import { signInAccountant, signOut } from '../_lib/web-auth.js';
 
 /**
  * The accountant's sign-in at /cuentas. Her password is hashed in kiosk_users with role 'accountant'
@@ -10,7 +10,6 @@ import { accountantAccessOpen, signInAccountant, signOut } from '../_lib/web-aut
  * DELETE: sign out.
  *
  * The cookie opens only the read-only routes using requireReader, and those always hide Mexico from her.
- * While her access is off (accountantAccessOpen), every sign-in is refused before the password is even checked.
  */
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -19,8 +18,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-
-  if (!accountantAccessOpen()) return res.status(403).json({ error: 'El acceso de contabilidad está desactivado.' });
 
   try {
     const check = await checkAccountantPassword(turso, req.body?.password);
