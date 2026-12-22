@@ -3532,6 +3532,85 @@
           </div>
         </div>
 
+        <!-- Inversores (api/investors/*): who sees what at /inversores -->
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+          <div class="px-5 py-3 border-b border-gray-200">
+            <h4 class="font-semibold text-gray-900">Inversores</h4>
+            <p class="text-xs text-gray-500 mt-1">
+              Cada inversor entra en <span class="font-mono">/inversores</span> con su contraseña y ve su capital pendiente, su calendario de pagos y el rendimiento esperado.
+              El beneficio neto que ven llega hasta el mes liberado a contabilidad (arriba).
+            </p>
+            <p class="text-xs mt-1">
+              <span x-show="investors.list">Asignado <span class="font-semibold text-gray-900" x-text="fmtEUR(investorsTotal())"></span> de <span x-text="fmtEUR(investors.round)"></span></span>
+              <span x-show="investors.error" class="text-red-600" x-text="'Error: ' + investors.error"></span>
+            </p>
+          </div>
+          <template x-if="investors.password">
+            <div class="px-5 py-3 border-b border-amber-200 bg-amber-50 text-xs text-amber-800 flex items-center justify-between flex-wrap gap-2">
+              <span>Contraseña de <span class="font-semibold" x-text="investors.password.name"></span>:
+                <span class="font-mono font-semibold text-sm select-all" x-text="investors.password.value"></span>.
+                Solo se muestra esta vez, cópiala ahora.</span>
+              <button @click="investors.password = null" class="font-semibold">Ya la tengo</button>
+            </div>
+          </template>
+          <div class="overflow-x-auto">
+            <table class="mcf-table text-[12px]">
+              <thead>
+                <tr>
+                  <th>Inversor</th>
+                  <th class="num">Importe</th>
+                  <th class="num">Primer pago</th>
+                  <th style="width:280px;"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="row in (investors.list || [])" :key="row.id">
+                  <tr class="hover:bg-gray-50">
+                    <td class="font-semibold" x-text="row.name"></td>
+                    <td class="num" x-text="fmtEUR(row.amount)"></td>
+                    <td class="num" x-text="'31 dic ' + row.first_year"></td>
+                    <td class="text-center whitespace-nowrap">
+                      <a :href="'/inversores?id=' + row.id" target="_blank" class="text-[11px] text-brand-600 hover:text-brand-700 mr-2">Ver su página</a>
+                      <button @click="investorEdit(row)" class="text-[11px] text-brand-600 hover:text-brand-700 mr-2">Editar</button>
+                      <button @click="investorPassword(row)" :disabled="investors.saving" class="text-[11px] text-brand-600 hover:text-brand-700 mr-2 disabled:opacity-50">Nueva contraseña</button>
+                      <button @click="investorDelete(row)" :disabled="investors.saving" class="text-[11px] text-red-500 hover:text-red-600 disabled:opacity-50">Eliminar</button>
+                    </td>
+                  </tr>
+                </template>
+                <template x-if="investors.list && investors.list.length === 0">
+                  <tr><td colspan="4" class="text-center text-gray-400 py-6">Aún no hay inversores.</td></tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <form @submit.prevent="investorSave()" class="px-5 py-4 border-t border-gray-200 space-y-3">
+            <h4 class="text-sm font-semibold text-gray-900" x-text="investors.form.id ? 'Editar inversor' : 'Añadir inversor'"></h4>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label class="text-xs">
+                <span class="text-gray-600">Nombre</span>
+                <input type="text" maxlength="80" required x-model="investors.form.name"
+                  class="mt-1 block w-full rounded-md border-gray-300 text-sm focus:ring-brand-500 focus:border-brand-500">
+              </label>
+              <label class="text-xs">
+                <span class="text-gray-600">Importe invertido (€)</span>
+                <input type="number" step="0.01" min="0.01" required x-model="investors.form.amount" placeholder="ej. 50000"
+                  class="mt-1 block w-full rounded-md border-gray-300 text-sm focus:ring-brand-500 focus:border-brand-500">
+              </label>
+              <label class="text-xs">
+                <span class="text-gray-600">Año del primer pago (31 dic, solo intereses)</span>
+                <input type="number" step="1" min="2026" max="2100" required x-model="investors.form.first_year"
+                  class="mt-1 block w-full rounded-md border-gray-300 text-sm focus:ring-brand-500 focus:border-brand-500">
+              </label>
+            </div>
+            <div class="flex items-center gap-3">
+              <button type="submit" :disabled="investors.saving"
+                class="inline-flex items-center px-4 py-2 rounded-md bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-sm font-semibold shadow-sm"
+                x-text="investors.saving ? 'Guardando…' : investors.form.id ? 'Guardar cambios' : 'Añadir y crear contraseña'"></button>
+              <button type="button" x-show="investors.form.id" @click="investorEdit(null)" class="text-sm text-gray-500">Cancelar</button>
+            </div>
+          </form>
+        </div>
+
         <!-- Explainer card -->
         <div class="bg-white border border-gray-200 rounded-xl p-5">
           <div class="flex items-center gap-2">
@@ -4844,6 +4923,9 @@ function reportApp() {
     // The accountant's "en progreso" view: the period the server refused, or null.
     pnlEnProgreso: null,
     gastosEnProgreso: null,
+
+    // Configuración / Inversores. password is { name, value } right after one is created, and never comes back.
+    investors: { list: null, round: 0, error: null, saving: false, password: null, form: { id: null, name: '', amount: '', first_year: 2027 } },
 
     // Configuración / Cerrar año fiscal
     taxSettlements: {
@@ -7133,7 +7215,7 @@ function reportApp() {
     },
 
     async loadConfiguracion() {
-      await Promise.all([this.loadRelease(), this.loadTaxSettlements()]);
+      await Promise.all([this.loadRelease(), this.loadInvestors(), this.loadTaxSettlements()]);
     },
 
     // ----- Configuración: Meses liberados a contabilidad --------------------
@@ -7183,6 +7265,64 @@ function reportApp() {
       const before = mm === 1 ? this.releasePeriod(yyyy - 1, 12) : this.releasePeriod(yyyy, mm - 1);
       const later = this.release.through !== this.releasePeriod(yyyy, mm) ? ' y los meses siguientes' : '';
       return this.releaseSet(before, `¿Retirar ${this.releaseLabel(this.releasePeriod(yyyy, mm))}${later}? La contadora los verá como "En progreso". Quedará liberado hasta ${this.releaseLabel(before)}.`);
+    },
+
+    // ----- Configuración: Inversores ----------------------------------------
+    async loadInvestors() {
+      this.investors.error = null;
+      try {
+        const r = await fetch('/api/investors/list', { cache: 'no-store' });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+        this.investors.list = data.rows;
+        this.investors.round = data.round;
+      } catch (e) {
+        this.investors.error = e.message || String(e);
+      }
+    },
+    investorsTotal() { return (this.investors.list || []).reduce((sum, r) => sum + Number(r.amount), 0); },
+    investorEdit(row) {
+      this.investors.form = row
+        ? { id: row.id, name: row.name, amount: row.amount, first_year: row.first_year }
+        : { id: null, name: '', amount: '', first_year: 2027 };
+    },
+    // Sends one change and reloads the list. Answers what the server said, or null after showing the error.
+    async investorSend(url, options) {
+      this.investors.saving = true;
+      try {
+        const r = await fetch(url, options);
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+        await this.loadInvestors();
+        return data;
+      } catch (e) {
+        alert('Error: ' + (e.message || e));
+        return null;
+      } finally {
+        this.investors.saving = false;
+      }
+    },
+    investorPost(body) {
+      return this.investorSend('/api/investors/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    },
+    async investorSave() {
+      const f = this.investors.form;
+      const body = { name: f.name, amount: Number(f.amount), first_year: Number(f.first_year) };
+      if (f.id) body.id = f.id;
+      const saved = await this.investorPost(body);
+      if (!saved) return;
+      if (saved.password) this.investors.password = { name: f.name, value: saved.password };
+      this.investorEdit(null);
+    },
+    async investorPassword(row) {
+      if (!confirm(`¿Crear una contraseña nueva para ${row.name}? La anterior dejará de funcionar.`)) return;
+      const saved = await this.investorPost({ id: row.id, new_password: true });
+      if (saved) this.investors.password = { name: row.name, value: saved.password };
+    },
+    async investorDelete(row) {
+      if (!confirm(`¿Eliminar a ${row.name}? Perderá el acceso a su página y se borrará su importe.`)) return;
+      if (!await this.investorSend(`/api/investors/delete?id=${row.id}`, { method: 'DELETE' })) return;
+      if (this.investors.form.id === row.id) this.investorEdit(null);
     },
 
     // ----- Configuración: Cerrar año fiscal -------------------------------

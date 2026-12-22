@@ -2,7 +2,7 @@
 
 The website and internal tools of MCF Soluciones (self-service laundromats in Madrid, plus stores
 in Mexico): the public site at mcfsoluciones.com, and behind PIN sign-in the Hub, Reportes,
-gastos, tickets/facturas, the kiosk status pages and the accountant's access. Static pages in
+gastos, tickets/facturas, the kiosk status pages, the accountant's access and the investors' page. Static pages in
 `public/` with Vercel functions in `api/`, Turso (libSQL) as the database, and AWS Lambdas in
 `lambda/` for the daily sales import and the kiosk watch.
 
@@ -49,6 +49,8 @@ proxy otherwise and fails with `getaddrinfo ENOTFOUND`.
   `public/data/kiosk-errors.json`; a test checks they match.
 - **The accountant sees only released months.** An owner sets "Liberado hasta" in /reporte → Configuración;
   every route she reaches enforces it on the server (see Accountant Access in `docs/reference.md`).
+- **Investors** see only their own loan, at `/inversores`. Its terms are in `api/_lib/investors.js` and are contractual:
+  change them only when the owner asks (see Investor Access in `docs/reference.md`).
 - Money and tax documents (tickets, facturas, NIF) are legal records: change their content only
   when the owner asks.
 

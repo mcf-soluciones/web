@@ -4,7 +4,7 @@
 
 MCF Soluciones operates self-service laundromats in Madrid (locations: **Usera** and **Hortaleza**). This web app is the operational platform used by staff to record daily activities: expenses, deposits, cash counts, incident reports, customer surveys, site visits with cleaning checklists, and inventory tracking. It also has a public-facing landing page at mcfsoluciones.com.
 
-The app is a collection of mobile-first HTML forms that submit data to a Turso (libSQL) database via Vercel serverless functions. Owners sign in with a personal 6-digit PIN checked on the server (`api/auth/pin.js`, `api/_lib/web-auth.js`), the same PIN as on the kiosk. Hub and every route only `/reporte` uses ask for the PIN a second time. Joanna and Kenia pick their name, and their forms stay open and take `?user=` from the URL. The accountant signs in at `/cuentas` with her own password and gets read-only Gastos and P&L, always Spain only, for the months an owner has released.
+The app is a collection of mobile-first HTML forms that submit data to a Turso (libSQL) database via Vercel serverless functions. Owners sign in with a personal 6-digit PIN checked on the server (`api/auth/pin.js`, `api/_lib/web-auth.js`), the same PIN as on the kiosk. Hub and every route only `/reporte` uses ask for the PIN a second time. Joanna and Kenia pick their name, and their forms stay open and take `?user=` from the URL. The accountant signs in at `/cuentas` with her own password and gets read-only Gastos and P&L, always Spain only, for the months an owner has released. Each investor signs in at `/inversores` with their own password and sees only their own loan (see Investor Access).
 
 ## Architecture
 
@@ -66,6 +66,7 @@ mcf-web/
     calculador.html        # Redirect to /reporte#calculator
     session-reset.html     # Clears localStorage/sessionStorage
     cuentas.html           # The accountant's sign-in -> /api/auth/cuentas, then read-only /reporte
+    inversores.html        # An investor's sign-in and page: capital owed, payments, expected return -> /api/auth/inversores, /api/investors/me
     movimientos.html       # Empty page (placeholder)
     css/                   # mcf.css (colours and components), reporte.css; Bootstrap, animate.css, main.css are unused leftovers
     js/                    # mcf-shell.js (sidebar, top bar, the navigation list); jQuery, Bootstrap, creative.js etc. are unused leftovers
@@ -75,6 +76,7 @@ mcf-web/
     _lib/
       turso.js             # Shared Turso client (reads TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
       sucursales.js        # The Mexican stores, and sinMexico() which keeps them out of Spain's numbers
+      investors.js         # The investors' loan: terms, payment schedule, expected interest
       google-auth.js       # Google Drive + Sheets auth (two separate service accounts)
       ticket-pdf.js        # 80mm ticket PDF builder (pdf-lib, no native deps)
       factura-pdf.js       # A4 factura PDF builder (cliente + N service lines)
@@ -101,6 +103,7 @@ mcf-web/
     schema-sales-detail.sql# Turso schema: products + sales_detail tables
     migrate-notion-to-turso.js  # One-time migration script (already run)
     schema-gastos-movement-link.sql + run-schema-gastos-movement-link.js  # gastos.movement_id, and links existing rows (applied 2026-12-16)
+    schema-investors.sql + run-schema-investors.js  # the investors table
 
   docs/
     adding-a-sucursal.md   # Runbook: every surface a new store touches
@@ -136,6 +139,7 @@ mcf-web/
 | `sales_detail` | Individual transactions since 2024 | ~90K | movid, date, yyyy, mm, payment, product, euro, price_list, property |
 | `tax_settlements` | Closed fiscal years (real IS paid, snapshot of profit base) | low | yyyy (PK), actual_is, year_profit_base, notes, filed_at |
 | `accountant_release` | How far the accountant may see; newest row is current (see Accountant Access) | low | released_through (`YYYY-MM`), set_by, set_at |
+| `investors` | Who lent money in the investors' round (see Investor Access) | low | id, name, amount, first_year, updated_by |
 
 **Join between sales_detail and products**: `sales_detail.product = products.product AND sales_detail.euro = products.precio AND sales_detail.price_list = products.price_list AND sales_detail.property = products.property`
 
@@ -254,7 +258,7 @@ Gmail (sales reports) -> mcf_gmailReadtoS3 -> S3 "mcf-sales" bucket
 - Loading overlay: `document.getElementById('loading-overlay').classList.add('active')`
 - On success: hides form card, shows completion message
 - Mobile-first: max-width 480px containers, CSS custom properties for theming
-- Owner auth: signed HttpOnly cookies, `mcf_session` (12 h) and `mcf_reports` (second PIN, lapses after 30 min idle), signed with a key derived from `TURSO_AUTH_TOKEN`, so changing that token signs everyone out (`MCF_SESSION_SECRET` overrides it, for local work on a file database). sessionStorage key `mcf_admin_authenticated` only decides which menu shows. `public/js/mcf-gate.js` asks for the PIN on `/reporte` and the money forms. A new route must call `requireReports`, or be added on purpose to the open list in `tests/kiosk/web-auth.test.js`. The accountant has her own cookie, covered under Accountant Access below.
+- Owner auth: signed HttpOnly cookies, `mcf_session` (12 h) and `mcf_reports` (second PIN, lapses after 30 min idle), signed with a key derived from `TURSO_AUTH_TOKEN`, so changing that token signs everyone out (`MCF_SESSION_SECRET` overrides it, for local work on a file database). sessionStorage key `mcf_admin_authenticated` only decides which menu shows. `public/js/mcf-gate.js` asks for the PIN on `/reporte` and the money forms. A new route must call `requireReports`, or be added on purpose to the open list in `tests/kiosk/web-auth.test.js`. The accountant and the investors have cookies of their own, covered under Accountant Access and Investor Access below.
 
 ## Key Business Concepts
 
@@ -277,6 +281,15 @@ Gmail (sales reports) -> mcf_gmailReadtoS3 -> S3 "mcf-sales" bucket
   - Routes (owners, second PIN): `GET /api/accountant-release/get` returns the current value, `current_period` (this month in Madrid) and the last 20 changes; `POST /api/accountant-release/set` `{ released_through: 'YYYY-MM' }` sets it. A month that hasn't started yet can't be released.
 - **Client**: `mcf-gate.js` never shows her a PIN prompt and sends her to `/cuentas` when her session lapses. `/reporte` takes `accountantMode` from the server, so a new tab stays locked, and hides the write controls.
 - **Outside the app**: what she can do in the Drive folder behind "Ir a Drive" is a Google permission.
+
+## Investor Access
+
+- **Configure**: /reporte → Configuración → Inversores, owners only (`GET /api/investors/list`, `POST /api/investors/save`, `DELETE /api/investors/delete?id=`). An owner sets the name, the amount and the year of the first payment. The password is generated by the server, shown once, and hashed in `kiosk_users` as `investor:<id>` with `role = 'investor'`, which no other sign-in reads. "Nueva contraseña" replaces it; "Eliminar" also ends any open session at once. "Ver su página" opens `/inversores?id=<id>`, the same page as a preview. The table is created by `node scripts/run-schema-investors.js`.
+- **Session**: a signed `mcf_investor` cookie with the same limits as `mcf_reports`. It opens only `GET /api/investors/me`, which takes the investor from the cookie and ignores any `id` they send. Wrong tries have their own lockout scope, shared by all investors.
+- **Terms**, constants in `api/_lib/investors.js`, from the December 2026 proposal with its 7% and 12.5% changed to 8% and 13.5%: each year pays the greater of 8% guaranteed or the investor's pro rata part of 10% of MCF's net income, capped at 13.5%. The guarantee and the cap apply to the capital outstanding before that payment. The 10% is spread over the whole 250,000 € round, so 50,000 € earns 2% of net income however much has been raised, and `save` refuses amounts that go over the round. Everything is due December 31; capital comes back 0, 20, 20, 30, 30%, so the first year is interest only, for a full year whatever day the money came in.
+- **Net income** is the P&L's "Neto" at MCF scope (Spain only), through the month released to the accountant ("Liberado hasta"), so moving that cut-off moves what investors see too. No released month means only the 8% to 13.5% limits show.
+- **Expected return**: an unfinished year is taken to its end at the pace so far (year to date ÷ months × 12), and later years at that same pace. Until a loan's first year has a released month, the latest released year is the reference, and the page says so. A finished year uses its own net income, recalculated from the P&L each time, so editing its gastos moves it.
+- **Capital owed follows the calendar**: a repayment stops counting as owed the day after its December 31. The app doesn't record the payments themselves.
 
 ## Mexico Sucursales (not live yet)
 

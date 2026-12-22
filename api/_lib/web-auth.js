@@ -6,11 +6,14 @@ import { createHmac, timingSafeEqual } from 'crypto';
  *   mcf_reports: the PIN was asked again for Hub and Reportes. It lapses after 30 minutes without use.
  * The accountant has one of her own, which only the routes using requireReader accept:
  *   mcf_accountant: signed in at /cuentas. Same limits as mcf_reports.
+ * An investor has theirs too, which only /api/investors/me accepts:
+ *   mcf_investor: signed in at /inversores. Same limits as mcf_reports.
  * HttpOnly so page scripts cannot read them, SameSite=Strict so other sites cannot send them.
  */
 const SESSION = 'mcf_session';
 const REPORTS = 'mcf_reports';
 const ACCOUNTANT = 'mcf_accountant';
+const INVESTOR = 'mcf_investor';
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const REPORTS_IDLE_MS = 30 * 60 * 1000;
 const RENEW_AFTER_MS = 5 * 60 * 1000;
@@ -73,6 +76,7 @@ export function signIn(req, res, user, { reports = false } = {}, nowMs = Date.no
     cookie(req, SESSION, makeToken({ user, level: 'session', exp: max })),
     cookie(req, REPORTS, reports ? makeToken(idleClaims(user, 'reports', nowMs, max)) : ''),
     cookie(req, ACCOUNTANT, ''),
+    cookie(req, INVESTOR, ''),
   ]);
 }
 
@@ -82,11 +86,22 @@ export function signInAccountant(req, res, user, nowMs = Date.now()) {
     cookie(req, SESSION, ''),
     cookie(req, REPORTS, ''),
     cookie(req, ACCOUNTANT, makeToken(idleClaims(user, 'accountant', nowMs, nowMs + SESSION_MS))),
+    cookie(req, INVESTOR, ''),
+  ]);
+}
+
+/** After an investor's correct password. It ends any other session in the browser. */
+export function signInInvestor(req, res, user, nowMs = Date.now()) {
+  res.setHeader('Set-Cookie', [
+    cookie(req, SESSION, ''),
+    cookie(req, REPORTS, ''),
+    cookie(req, ACCOUNTANT, ''),
+    cookie(req, INVESTOR, makeToken(idleClaims(user, 'investor', nowMs, nowMs + SESSION_MS))),
   ]);
 }
 
 export function signOut(req, res) {
-  res.setHeader('Set-Cookie', [cookie(req, SESSION, ''), cookie(req, REPORTS, ''), cookie(req, ACCOUNTANT, '')]);
+  res.setHeader('Set-Cookie', [cookie(req, SESSION, ''), cookie(req, REPORTS, ''), cookie(req, ACCOUNTANT, ''), cookie(req, INVESTOR, '')]);
 }
 
 /** Who is signed in, or null. */
@@ -142,6 +157,18 @@ export function requireReader(req, res, nowMs = Date.now()) {
   if (owner) return { user: owner.user, role: 'owner' };
   const accountant = useIdleCookie(req, res, ACCOUNTANT, 'accountant', nowMs);
   return accountant ? { user: accountant.user, role: 'accountant' } : refuse(req, res);
+}
+
+/**
+ * For the investors' page: { user, role: 'owner' | 'investor' }, or answers 401 and returns null. An owner with Reportes
+ * open may look at any investor's page; an investor only ever gets their own, so the route takes who from here.
+ */
+export function requireInvestorPage(req, res, nowMs = Date.now()) {
+  if (req.method === 'OPTIONS') return { user: null, role: 'preflight' };
+  const owner = useIdleCookie(req, res, REPORTS, 'reports', nowMs);
+  if (owner) return { user: owner.user, role: 'owner' };
+  const investor = useIdleCookie(req, res, INVESTOR, 'investor', nowMs);
+  return investor ? { user: investor.user, role: 'investor' } : refuse(req, res);
 }
 
 /** For this repo's own scripts that call a report handler directly. */

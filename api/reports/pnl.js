@@ -914,6 +914,11 @@ export async function computeYearProfitBase(yyyy) {
   return total;
 }
 
+/** Spain's net income from January through `mm`, exactly the P&L's "Neto" year to date. For the investors' page. */
+export async function netIncomeThrough(yyyy, mm) {
+  return (await computeYearPnl(yyyy, mm, 'mcf')).neto.ytd;
+}
+
 function toInt(v) { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; }
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
