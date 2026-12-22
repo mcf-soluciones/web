@@ -914,9 +914,14 @@ export async function computeYearProfitBase(yyyy) {
   return total;
 }
 
-/** Spain's net income from January through `mm`, exactly the P&L's "Neto" year to date. For the investors' page. */
+/**
+ * Net income from January through `mm`, Spain and Mexico together: the "Neto" year to date an owner sees with the P&L's
+ * México toggle on. For the investors' page.
+ */
 export async function netIncomeThrough(yyyy, mm) {
-  return (await computeYearPnl(yyyy, mm, 'mcf')).neto.ytd;
+  const [topline, year, mexico] = await Promise.all([computeTopline(mm, yyyy), computeYearPnl(yyyy, mm), readMexico(yyyy)]);
+  addMexico(topline, year, mexico);
+  return year.neto.ytd;
 }
 
 function toInt(v) { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; }

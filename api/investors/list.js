@@ -6,7 +6,7 @@ import { TERMS } from '../_lib/investors.js';
  * GET /api/investors/list
  *
  * For /reporte → Configuración → Inversores. Owners only.
- * Response: { rows: [{ id, name, amount, first_year, updated_by, updated_at }], round }
+ * Response: { rows: [{ id, name, amount, received_on, updated_by, updated_at }], round }
  */
 export default async function handler(req, res) {
   if (!requireReports(req, res)) return;
@@ -15,7 +15,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   try {
-    const r = await turso.execute(`SELECT id, name, amount, first_year, updated_by, updated_at FROM investors ORDER BY name`);
+    const r = await turso.execute(`SELECT id, name, amount, received_on, updated_by, updated_at FROM investors ORDER BY name`);
     return res.status(200).json({ rows: r.rows, round: TERMS.round });
   } catch (err) {
     console.error('investors/list error:', err);

@@ -6,8 +6,8 @@ import { TERMS, loginOf, parseInvestor } from '../_lib/investors.js';
 
 /**
  * POST /api/investors/save   Owners only.
- *   { name, amount, first_year }        adds an investor and answers with their password
- *   { id, name, amount, first_year }    changes one
+ *   { name, amount, received_on }        adds an investor and answers with their password
+ *   { id, name, amount, received_on }    changes one
  *   { id, new_password: true }          replaces their password and answers with the new one
  *
  * A password is generated here, returned once and stored only as a hash. The investors together can't go over the
@@ -41,18 +41,18 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: `La ronda es de ${TERMS.round.toLocaleString('es-ES')} €: quedan ${left} € por asignar.` });
     }
 
-    const { name, amount, first_year } = investor;
+    const { name, amount, received_on } = investor;
     if (id !== null) {
       await turso.execute({
-        sql: `UPDATE investors SET name = ?, amount = ?, first_year = ?, updated_by = ?, updated_at = datetime('now') WHERE id = ?`,
-        args: [name, amount, first_year, user, id],
+        sql: `UPDATE investors SET name = ?, amount = ?, received_on = ?, updated_by = ?, updated_at = datetime('now') WHERE id = ?`,
+        args: [name, amount, received_on, user, id],
       });
       await noteSignIn(turso, user, `web.investor_changed:${id}`);
       return res.status(200).json({ ok: true, id });
     }
     const created = await turso.execute({
-      sql: `INSERT INTO investors (name, amount, first_year, updated_by) VALUES (?, ?, ?, ?)`,
-      args: [name, amount, first_year, user],
+      sql: `INSERT INTO investors (name, amount, received_on, updated_by) VALUES (?, ?, ?, ?)`,
+      args: [name, amount, received_on, user],
     });
     const newId = Number(created.lastInsertRowid);
     const password = await setPassword(newId);

@@ -3538,7 +3538,8 @@
             <h4 class="font-semibold text-gray-900">Inversores</h4>
             <p class="text-xs text-gray-500 mt-1">
               Cada inversor entra en <span class="font-mono">/inversores</span> con su contraseña y ve su capital pendiente, su calendario de pagos y el rendimiento esperado.
-              El beneficio neto que ven llega hasta el mes liberado a contabilidad (arriba).
+              El beneficio neto que ven suma España y México y llega hasta el mes liberado a contabilidad (arriba).
+              El primer año se paga a prorrata desde el día en que entró el dinero.
             </p>
             <p class="text-xs mt-1">
               <span x-show="investors.list">Asignado <span class="font-semibold text-gray-900" x-text="fmtEUR(investorsTotal())"></span> de <span x-text="fmtEUR(investors.round)"></span></span>
@@ -3559,7 +3560,7 @@
                 <tr>
                   <th>Inversor</th>
                   <th class="num">Importe</th>
-                  <th class="num">Primer pago</th>
+                  <th class="num">Entrada del dinero</th>
                   <th style="width:280px;"></th>
                 </tr>
               </thead>
@@ -3568,7 +3569,7 @@
                   <tr class="hover:bg-gray-50">
                     <td class="font-semibold" x-text="row.name"></td>
                     <td class="num" x-text="fmtEUR(row.amount)"></td>
-                    <td class="num" x-text="'31 dic ' + row.first_year"></td>
+                    <td class="num" x-text="row.received_on.split('-').reverse().join('/')"></td>
                     <td class="text-center whitespace-nowrap">
                       <a :href="'/inversores?id=' + row.id" target="_blank" class="text-[11px] text-brand-600 hover:text-brand-700 mr-2">Ver su página</a>
                       <button @click="investorEdit(row)" class="text-[11px] text-brand-600 hover:text-brand-700 mr-2">Editar</button>
@@ -3597,8 +3598,8 @@
                   class="mt-1 block w-full rounded-md border-gray-300 text-sm focus:ring-brand-500 focus:border-brand-500">
               </label>
               <label class="text-xs">
-                <span class="text-gray-600">Año del primer pago (31 dic, solo intereses)</span>
-                <input type="number" step="1" min="2026" max="2100" required x-model="investors.form.first_year"
+                <span class="text-gray-600">Fecha en que entró el dinero (o la prevista)</span>
+                <input type="date" min="2026-01-01" required x-model="investors.form.received_on"
                   class="mt-1 block w-full rounded-md border-gray-300 text-sm focus:ring-brand-500 focus:border-brand-500">
               </label>
             </div>
@@ -4925,7 +4926,7 @@ function reportApp() {
     gastosEnProgreso: null,
 
     // Configuración / Inversores. password is { name, value } right after one is created, and never comes back.
-    investors: { list: null, round: 0, error: null, saving: false, password: null, form: { id: null, name: '', amount: '', first_year: 2027 } },
+    investors: { list: null, round: 0, error: null, saving: false, password: null, form: { id: null, name: '', amount: '', received_on: '' } },
 
     // Configuración / Cerrar año fiscal
     taxSettlements: {
@@ -7283,8 +7284,8 @@ function reportApp() {
     investorsTotal() { return (this.investors.list || []).reduce((sum, r) => sum + Number(r.amount), 0); },
     investorEdit(row) {
       this.investors.form = row
-        ? { id: row.id, name: row.name, amount: row.amount, first_year: row.first_year }
-        : { id: null, name: '', amount: '', first_year: 2027 };
+        ? { id: row.id, name: row.name, amount: row.amount, received_on: row.received_on }
+        : { id: null, name: '', amount: '', received_on: '' };
     },
     // Sends one change and reloads the list. Answers what the server said, or null after showing the error.
     async investorSend(url, options) {
@@ -7307,7 +7308,7 @@ function reportApp() {
     },
     async investorSave() {
       const f = this.investors.form;
-      const body = { name: f.name, amount: Number(f.amount), first_year: Number(f.first_year) };
+      const body = { name: f.name, amount: Number(f.amount), received_on: f.received_on };
       if (f.id) body.id = f.id;
       const saved = await this.investorPost(body);
       if (!saved) return;

@@ -44,7 +44,7 @@ proxy otherwise and fails with `getaddrinfo ENOTFOUND`.
 ## Guardrails
 
 - **Spain and Mexico stay separate:** Mexican stores never enter Spain's numbers (see
-  `api/_lib/sucursales.js` and its tests).
+  `api/_lib/sucursales.js` and its tests). The investors' net income adds both, at the owner's request.
 - **The kiosk's error catalog** is `laundry-replacement`'s `error-catalog.json`, copied to
   `public/data/kiosk-errors.json`; a test checks they match.
 - **The accountant sees only released months.** An owner sets "Liberado hasta" in /reporte → Configuración;

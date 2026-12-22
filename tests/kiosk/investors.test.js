@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createClient } from '@libsql/client';
 import { signIn, signInAccountant, signInInvestor } from '../../api/_lib/web-auth.js';
-import { TERMS, idOf, loanSchedule, loginOf, todayInMadrid, yearInterest } from '../../api/_lib/investors.js';
+import { TERMS, idOf, loanSchedule, loginOf, todayInMadrid, firstYearPart, yearInterest } from '../../api/_lib/investors.js';
 import { checkAccountantPassword, checkPin } from '../../api/_lib/kiosk-pin.js';
 
 // Set before any route loads its database client, so nothing here can reach production.
@@ -82,24 +82,36 @@ const summary = rows => rows.map(r => [r.outstanding, r.interest, r.capital]);
 test('with the proposal\'s own rates, its worked example comes out exactly', () => {
   const proposal = { ...TERMS, guaranteed: 0.07, cap: 0.125 };
   const { rows } = loanSchedule({
-    amount: 50000, firstYear: 1, today: '0000-01-01',
-    netIncomeOf: byYear({ 1: 150000, 2: 170000, 3: 190000, 4: 200000, 5: 200000 }),
+    amount: 50000, receivedOn: '2001-01-01', today: '2000-01-01',
+    netIncomeOf: byYear({ 2001: 150000, 2002: 170000, 2003: 190000, 2004: 200000, 2005: 200000 }),
   }, proposal);
   assert.deepEqual(summary(rows), [[50000, 3500, 0], [50000, 3500, 10000], [40000, 3800, 10000], [30000, 3750, 15000], [15000, 1875, 15000]]);
 
   // "Pago mínimo" and "Pago máximo" for 50,000 €.
-  const total = netIncome => loanSchedule({ amount: 50000, firstYear: 1, today: '0', netIncomeOf: () => ({ amount: netIncome }) }, proposal).rows.reduce((s, r) => s + r.total, 0);
+  const total = netIncome => loanSchedule({ amount: 50000, receivedOn: '2001-01-01', today: '2000-01-01', netIncomeOf: () => ({ amount: netIncome }) }, proposal).rows.reduce((s, r) => s + r.total, 0);
   assert.equal(total(0), 62950);
   assert.equal(total(10_000_000), 73125);
 });
 
 test('at 8% and 13.5%, the same example', () => {
   const { rows } = loanSchedule({
-    amount: 50000, firstYear: 2027, today: '2026-12-22',
+    amount: 50000, receivedOn: '2027-01-01', today: '2026-12-22',
     netIncomeOf: byYear({ 2027: 150000, 2028: 170000, 2029: 190000, 2030: 200000, 2031: 200000 }),
   });
   assert.deepEqual(summary(rows), [[50000, 4000, 0], [50000, 4000, 10000], [40000, 3800, 10000], [30000, 4000, 15000], [15000, 2025, 15000]]);
   assert.deepEqual(rows.map(r => r.due), ['2027-12-31', '2028-12-31', '2029-12-31', '2030-12-31', '2031-12-31']);
+});
+
+test('the first year is prorated from the day the money came in, and only the first', () => {
+  assert.deepEqual(firstYearPart('2027-01-01'), { days: 365, part: 1 });
+  assert.deepEqual(firstYearPart('2027-12-31'), { days: 1, part: 1 / 365 });
+  assert.equal(firstYearPart('2028-02-29').days, 307); // a leap year has 366
+  const at = netIncome => loanSchedule({ amount: 50000, receivedOn: '2027-02-15', today: '2026-12-22', netIncomeOf: () => ({ amount: netIncome }) }).rows;
+  // 320 of 365 days: 4,000 € guaranteed, 6,750 € cap, and 2% of 250,000 € in between.
+  assert.deepEqual([at(0)[0].interest, at(250000)[0].interest, at(9e6)[0].interest], [3506.85, 4383.56, 5917.81]);
+  assert.equal(at(0)[0].days, 320);
+  assert.ok(Math.abs(at(0)[0].rate - 0.08) < 1e-6);
+  assert.deepEqual([at(0)[1].interest, at(0)[1].capital, at(0)[1].days], [4000, 10000, null]);
 });
 
 test('a loss still pays the guarantee, and an unknown net income gives only the limits', () => {
@@ -108,9 +120,9 @@ test('a loss still pays the guarantee, and an unknown net income gives only the 
 });
 
 test('the capital always adds up to the loan, and is owed until its December 31 has gone by', () => {
-  const at = today => loanSchedule({ amount: 33333.33, firstYear: 2027, today, netIncomeOf: () => null });
+  const at = today => loanSchedule({ amount: 33333.33, receivedOn: '2027-01-01', today, netIncomeOf: () => null });
   assert.equal(Math.round(at('2026-12-22').rows.reduce((s, r) => s + r.capital, 0) * 100), 3333333);
-  const fifty = today => loanSchedule({ amount: 50000, firstYear: 2027, today, netIncomeOf: () => null });
+  const fifty = today => loanSchedule({ amount: 50000, receivedOn: '2027-01-01', today, netIncomeOf: () => null });
   assert.equal(fifty('2028-01-01').owed, 50000);
   assert.equal(fifty('2028-12-31').owed, 50000);
   assert.equal(fifty('2028-12-31').next.year, 2028);
@@ -123,8 +135,8 @@ test('the capital always adds up to the loan, and is owed until its December 31 
 // ---------- Configuring investors ----------
 
 test('an owner adds an investor, who signs in with the password given once and sees only their own loan', async () => {
-  const ana = await save({ name: 'Ana', amount: 50000, first_year: 2027 });
-  const luis = await save({ name: 'Luis', amount: 100000, first_year: 2027 });
+  const ana = await save({ name: 'Ana', amount: 50000, received_on: '2027-01-01' });
+  const luis = await save({ name: 'Luis', amount: 100000, received_on: '2027-01-01' });
   assert.equal(ana.statusCode, 200);
   assert.ok(ana.body.password.length >= 16);
   const stored = (await db.execute(`SELECT * FROM kiosk_users WHERE mcf_user = '${loginOf(ana.body.id)}'`)).rows[0];
@@ -148,13 +160,13 @@ test('an owner adds an investor, who signs in with the password given once and s
 });
 
 test('an investor\'s password opens no other sign-in', async () => {
-  const { body } = await save({ name: 'Ana', amount: 50000, first_year: 2027 });
+  const { body } = await save({ name: 'Ana', amount: 50000, received_on: '2027-01-01' });
   assert.equal((await checkPin(db, body.password)).ok, false);
   assert.equal((await checkAccountantPassword(db, body.password)).ok, false);
 });
 
 test('a new password replaces the old one, and removing an investor ends their open session', async () => {
-  const { body: { id, password } } = await save({ name: 'Ana', amount: 50000, first_year: 2027 });
+  const { body: { id, password } } = await save({ name: 'Ana', amount: 50000, received_on: '2027-01-01' });
   const renewed = await save({ id, new_password: true });
   assert.equal((await call('auth/inversores', { method: 'POST', body: { password }, headers: {} })).statusCode, 401);
   const session = cookieOf(await call('auth/inversores', { method: 'POST', body: { password: renewed.body.password }, headers: {} }));
@@ -164,26 +176,26 @@ test('a new password replaces the old one, and removing an investor ends their o
   assert.equal((await call('investors/me', { headers: session })).statusCode, 401);
   assert.equal((await db.execute(`SELECT COUNT(*) AS n FROM kiosk_users`)).rows[0].n, 0);
   // Whoever comes next must not inherit that session.
-  await save({ name: 'Luis', amount: 50000, first_year: 2027 });
+  await save({ name: 'Luis', amount: 50000, received_on: '2027-01-01' });
   assert.equal((await call('investors/me', { headers: session })).statusCode, 401);
 });
 
 test('amounts are checked, and together never go over the round', async () => {
-  for (const bad of [{ name: '', amount: 1, first_year: 2027 }, { name: 'A', amount: 0, first_year: 2027 }, { name: 'A', amount: 'x', first_year: 2027 }, { name: 'A', amount: 1, first_year: 27 }]) {
+  for (const bad of [{ name: '', amount: 1, received_on: '2027-01-01' }, { name: 'A', amount: 0, received_on: '2027-01-01' }, { name: 'A', amount: 'x', received_on: '2027-01-01' }, { name: 'A', amount: 1, received_on: '2027-02-30' }]) {
     assert.equal((await save(bad)).statusCode, 400, JSON.stringify(bad));
   }
-  const { body: { id } } = await save({ name: 'Ana', amount: 200000, first_year: 2027 });
-  assert.equal((await save({ name: 'Luis', amount: 50001, first_year: 2027 })).statusCode, 400);
+  const { body: { id } } = await save({ name: 'Ana', amount: 200000, received_on: '2027-01-01' });
+  assert.equal((await save({ name: 'Luis', amount: 50001, received_on: '2027-01-01' })).statusCode, 400);
   // Changing one doesn't count its old amount.
-  assert.equal((await save({ id, name: 'Ana', amount: 250000, first_year: 2027 })).statusCode, 200);
-  assert.equal((await save({ id: 999, name: 'X', amount: 1, first_year: 2027 })).statusCode, 404);
+  assert.equal((await save({ id, name: 'Ana', amount: 250000, received_on: '2027-01-01' })).statusCode, 200);
+  assert.equal((await save({ id: 999, name: 'X', amount: 1, received_on: '2027-01-01' })).statusCode, 404);
 });
 
 // ---------- Expected return ----------
 
 test('the expected return comes from the P&L\'s net income through the released month, taken to a full year', async () => {
   for (const mm of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) await sale(2026, mm, mm === 12 ? 99999 : 30000);
-  const { body: { id } } = await save({ name: 'Ana', amount: 50000, first_year: 2027 });
+  const { body: { id } } = await save({ name: 'Ana', amount: 50000, received_on: '2027-01-01' });
   const headers = investor(id);
 
   // Nothing released: no net income at all, just the limits.
@@ -203,11 +215,22 @@ test('the expected return comes from the P&L\'s net income through the released 
   assert.ok(body.income.annualized < 30000 * 12);
 });
 
+test('net income adds Mexico, as the P&L does with its México toggle on', async () => {
+  await sale(2026, 1, 10000);
+  await db.execute(`INSERT INTO sales_detail (date, yyyy, mm, payment, euro, company, property) VALUES ('2026-01-05', 2026, 1, 'EFECTIVO', 5000, 'mcf_mx', 'monterrey')`);
+  await release('2026-01');
+  const { body: { id } } = await save({ name: 'Ana', amount: 50000, received_on: '2027-02-15' });
+  const { income } = (await call('investors/me', { headers: investor(id) })).body;
+  const neto = async mexico => (await call('reports/pnl', { query: { mm: '1', yyyy: '2026', mexico } })).body.year.neto.ytd;
+  assert.equal(income.ytd, await neto('1'));
+  assert.equal(income.ytd, await neto('0') + 5000);
+});
+
 test('a finished year pays on its own net income, not on the current pace', async () => {
   for (const mm of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) await sale(2026, mm, 40000);
   for (const mm of [1, 2]) await sale(2027, mm, 1000);
   await release('2027-02');
-  const { body: { id } } = await save({ name: 'Ana', amount: 50000, first_year: 2026 });
+  const { body: { id } } = await save({ name: 'Ana', amount: 50000, received_on: '2026-01-01' });
   const { rows } = (await call('investors/me', { headers: investor(id) })).body;
   const y2026 = (await call('reports/pnl', { query: { mm: '12', yyyy: '2026' } })).body.year.neto.ytd;
   assert.equal(rows[0].final, true);

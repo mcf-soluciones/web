@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS investors (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT NOT NULL,
   amount     REAL NOT NULL,                         -- euros lent
-  first_year INTEGER NOT NULL,                      -- first December 31 payment, interest only
+  received_on TEXT NOT NULL,                        -- 'YYYY-MM-DD' the money came in, or is expected; prorates the first year
   updated_by TEXT NOT NULL,                         -- the owner who last changed it
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))

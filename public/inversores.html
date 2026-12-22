@@ -45,6 +45,7 @@
     const eur = n => `${number(n, Number.isInteger(n) ? 0 : 2)}\u00a0€`;
     const round = n => `${number(n, 0)}\u00a0€`;
     const pct = n => `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(n * 100)}\u00a0%`;
+    const longDate = iso => { const [y, m, d] = iso.split('-').map(Number); return `${d} de ${MONTHS[m - 1]} de ${y}`; };
     const dueDate = year => `31 dic ${year}`;
 
     function showSignIn(message) {
@@ -75,7 +76,8 @@
       if (!next) return '';
       const part = terms.profitShare * investor.amount / terms.round;
       const partText = `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(part * 100)}\u00a0%`;
-      const limits = row(`Mínimo garantizado (${pct(terms.guaranteed)})`, eur(next.min)) + row(`Máximo (${pct(terms.cap)})`, eur(next.max));
+      const prorated = next.days ? `, ${next.days} días` : '';
+      const limits = row(`Mínimo garantizado (${pct(terms.guaranteed)}${prorated})`, eur(next.min)) + row(`Máximo (${pct(terms.cap)}${prorated})`, eur(next.max));
       if (!income) {
         return `<section class="panel"><div class="panel-header"><h2 class="panel-title">Rendimiento esperado en ${next.year}</h2></div>
           <div class="panel-body">${limits}<p class="form-hint mt-2">Aún no hay resultados publicados con los que estimarlo.</p></div></section>`;
@@ -91,12 +93,12 @@
         <section class="panel">
           <div class="panel-header"><h2 class="panel-title">Rendimiento esperado en ${next.year}</h2></div>
           <div class="panel-body">
-            ${row(`Beneficio neto de MCF, ${months} de ${income.year}`, round(income.ytd))}
+            ${row(`Beneficio neto de MCF (España y México), ${months} de ${income.year}`, round(income.ytd))}
             ${income.through_mm < 12 ? row('A este ritmo, en el año completo', round(income.annualized)) : ''}
-            ${row(`Tu parte del beneficio (${partText})`, eur(next.share))}
+            ${row(`Tu parte del beneficio (${partText}${prorated})`, eur(next.share))}
             ${limits}
             <div class="divider"></div>
-            ${row('Interés esperado', `<strong>${eur(next.interest)} · ${pct(next.rate)}</strong>`, true)}
+            ${row('Interés esperado', `<strong>${eur(next.interest)} · ${pct(next.rate)}${next.days ? ' anual' : ''}</strong>`, true)}
             ${!reference && income.through_mm < 12 ? row('Solo con el beneficio ya obtenido', `${eur(income.year_to_date.interest)} · ${pct(income.year_to_date.rate)}`) : ''}
             ${notes ? `<p class="form-hint mt-2">${notes}</p>` : ''}
           </div>
@@ -104,7 +106,7 @@
     }
 
     function schedulePanel(d) {
-      const cell = r => r.interest == null ? `${eur(r.min)} – ${eur(r.max)}` : `${eur(r.interest)}<br><small>${pct(r.rate)}</small>`;
+      const cell = r => r.interest == null ? `${eur(r.min)} – ${eur(r.max)}` : `${eur(r.interest)}<br><small>${pct(r.rate)}${r.days ? ` anual · ${r.days} días` : ''}</small>`;
       const state = r => r.past ? '<br><span class="badge">Fecha pasada</span>'
         : r.year === d.next?.year ? '<br><span class="badge good">Próximo</span>' : '';
       return `
@@ -137,7 +139,7 @@
         </div>
         <div class="header">
           <h1>${esc(investor.name)}</h1>
-          <p>Préstamo de ${eur(investor.amount)} a MCF, con primer pago el 31 de diciembre de ${investor.first_year}.</p>
+          <p>Préstamo de ${eur(investor.amount)} a MCF, ${investor.received_on > d.today ? 'con entrada prevista el' : 'recibido el'} ${longDate(investor.received_on)}.</p>
         </div>
         <div class="tiles three">
           <div class="tile">
@@ -153,7 +155,7 @@
           <div class="tile">
             <div class="tile-title">Rendimiento esperado</div>
             <div class="tile-value">${next ? (next.rate == null ? `${pct(terms.guaranteed)} – ${pct(terms.cap)}` : pct(next.rate)) : '—'}</div>
-            <div class="tile-sub">${next ? `sobre el capital pendiente en ${next.year}` : ''}</div>
+            <div class="tile-sub">${next ? `${next.days ? 'anual, ' : ''}sobre el capital pendiente en ${next.year}` : ''}</div>
           </div>
         </div>
         ${schedulePanel(d)}
@@ -161,8 +163,8 @@
         <section class="panel">
           <div class="panel-header"><h2 class="panel-title">Cómo se calcula</h2></div>
           <div class="panel-body field-stack">
-            <p>Cada año recibes lo que sea mayor: un ${pct(terms.guaranteed)} garantizado, o tu parte del ${pct(terms.profitShare)} del beneficio neto de MCF, a prorrata de tu inversión en la ronda de ${eur(terms.round)}. El máximo es un ${pct(terms.cap)}. El mínimo y el máximo se aplican al capital pendiente en ese momento.</p>
-            <p>Todos los pagos vencen el 31 de diciembre. El primer año solo se pagan intereses; el capital se devuelve en los cuatro siguientes: ${terms.repayment.slice(1).map(pct).join(', ').replace(/, ([^,]*)$/, ' y $1')}.</p>
+            <p>Cada año recibes lo que sea mayor: un ${pct(terms.guaranteed)} garantizado, o tu parte del ${pct(terms.profitShare)} del beneficio neto de MCF en España y México, a prorrata de tu inversión en la ronda de ${eur(terms.round)}. El máximo es un ${pct(terms.cap)}. El mínimo y el máximo se aplican al capital pendiente en ese momento.</p>
+            <p>Todos los pagos vencen el 31 de diciembre. El primer año solo se pagan intereses, por los días transcurridos desde que entró tu dinero; el capital se devuelve en los cuatro siguientes: ${terms.repayment.slice(1).map(pct).join(', ').replace(/, ([^,]*)$/, ' y $1')}.</p>
             <p class="text-muted">Los importes no incluyen las retenciones fiscales que exija la ley. Si algo difiere de tu contrato, vale el contrato.</p>
           </div>
         </section>`;

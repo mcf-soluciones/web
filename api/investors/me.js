@@ -8,7 +8,7 @@ import { netIncomeThrough } from '../reports/pnl.js';
  * GET /api/investors/me        the signed-in investor's loan
  * GET /api/investors/me?id=3   the same page for an owner with Reportes open (an investor's ?id= is ignored)
  *
- * Net income is Spain's P&L "Neto", through the last month released in /reporte → Configuración ("Liberado hasta"), so
+ * Net income is the P&L's "Neto" with Mexico included, through the last month released in /reporte → Configuración ("Liberado hasta"), so
  * nobody sees a month that is still being entered. A year not finished is taken to its end at the pace so far
  * (year to date ÷ months × 12), and later years at that same pace. A finished year uses its own net income.
  *
@@ -26,7 +26,7 @@ export default async function handler(req, res) {
   try {
     const id = viewer.role === 'owner' ? Number(req.query?.id) : idOf(viewer.user);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Falta el inversor.' });
-    const investor = (await turso.execute({ sql: `SELECT id, name, amount, first_year FROM investors WHERE id = ?`, args: [id] })).rows[0];
+    const investor = (await turso.execute({ sql: `SELECT id, name, amount, received_on FROM investors WHERE id = ?`, args: [id] })).rows[0];
     if (!investor) {
       // Removed by an owner while their session was open: the same answer as no session.
       if (viewer.role === 'investor') return res.status(401).json({ error: 'Este acceso ya no está activo.' });
@@ -34,7 +34,8 @@ export default async function handler(req, res) {
     }
 
     const amount = Number(investor.amount);
-    const firstYear = Number(investor.first_year);
+    const receivedOn = investor.received_on;
+    const firstYear = Number(receivedOn.slice(0, 4));
     const through = parsePeriod((await readRelease(turso))?.released_through);
 
     const finished = new Map();
@@ -52,12 +53,12 @@ export default async function handler(req, res) {
     };
 
     const today = todayInMadrid();
-    const { rows, repaid, owed, next } = loanSchedule({ amount, firstYear, netIncomeOf, today });
-    if (income) income.year_to_date = next ? yearInterest({ amount, outstanding: next.outstanding, netIncome: income.ytd }) : null;
+    const { rows, repaid, owed, next } = loanSchedule({ amount, receivedOn, netIncomeOf, today });
+    if (income) income.year_to_date = next ? yearInterest({ amount, outstanding: next.outstanding, netIncome: income.ytd, part: next.part }) : null;
 
     return res.status(200).json({
       preview: viewer.role === 'owner',
-      investor: { name: investor.name, amount, first_year: firstYear },
+      investor: { name: investor.name, amount, received_on: receivedOn },
       terms: TERMS,
       today,
       income,
