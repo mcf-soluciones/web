@@ -7245,7 +7245,7 @@ function reportApp() {
       return out;
     },
     async releaseSet(period, question) {
-      if (!confirm(question || `¿Liberar hasta ${this.releaseLabel(period)}? La contadora verá ese mes y todos los anteriores.`)) return;
+      if (!confirm(question || `¿Liberar hasta ${this.releaseLabel(period)}? La contadora verá ese mes y todos los anteriores, y los inversores el beneficio neto acumulado hasta él.`)) return;
       this.release.busy = true;
       try {
         const r = await fetch('/api/accountant-release/set', {
