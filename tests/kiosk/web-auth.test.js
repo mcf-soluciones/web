@@ -195,7 +195,7 @@ function allRoutes(folder = API) {
 
 // Reachable without the second PIN, each on purpose. A new route is locked unless it is added here.
 const OPEN = [
-  'auth/cuentas', 'auth/pin',
+  'auth/cuentas', 'auth/inversores', 'auth/pin',
   'gastos/create', 'movimientos', // signed in, tested below
   'gastos/catalog', 'gastos/proveedores', 'gastos/resolve-cuenta', 'gastos/socios', 'gastos/suggest', // the gasto form's lookups, signed in: gastos-pagado-por.test.js
   'tickets/generate', 'visitas',
@@ -288,7 +288,7 @@ test('a browser is one person: signing in as one ends the other', () => {
   signInAccountant({ headers: { 'x-forwarded-proto': 'https' } }, res, 'contadora');
   for (const c of res.headers['set-cookie']) assert.match(c, /; Path=\/api; HttpOnly; SameSite=Strict; Secure/);
   const cleared = res.headers['set-cookie'].filter(c => /Max-Age=0/.test(c)).map(c => c.split('=')[0]);
-  assert.deepEqual(cleared.sort(), ['mcf_reports', 'mcf_session']);
+  assert.deepEqual(cleared.sort(), ['mcf_investor', 'mcf_reports', 'mcf_session']);
 
   const owner = fakeRes();
   signIn({ headers: {} }, owner, 'lalo', { reports: true });
@@ -296,7 +296,7 @@ test('a browser is one person: signing in as one ends the other', () => {
 
   const out = fakeRes();
   signOut({ headers: {} }, out);
-  assert.equal(out.headers['set-cookie'].length, 3);
+  assert.equal(out.headers['set-cookie'].length, 4);
   for (const c of out.headers['set-cookie']) assert.match(c, /Max-Age=0/);
 });
 

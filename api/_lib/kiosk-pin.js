@@ -60,6 +60,11 @@ export function checkAccountantPassword(db, password, nowMs = Date.now()) {
   return checkAgainstRole(db, { scope: 'accountant', role: 'accountant', secret: password, allowed: typeof password === 'string' && password.length > 0 }, nowMs);
 }
 
+/** The same for an investor's password at /inversores, with a lockout of its own. The user is `investor:<id>`. */
+export function checkInvestorPassword(db, password, nowMs = Date.now()) {
+  return checkAgainstRole(db, { scope: 'investor', role: 'investor', secret: password, allowed: typeof password === 'string' && password.length > 0 }, nowMs);
+}
+
 /** A note of who signed in. A failed note must never stop someone signing in. */
 export async function noteSignIn(db, user, action) {
   try {
